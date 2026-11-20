@@ -88,21 +88,44 @@ class UpdaterState:
             s = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
             return f'"{s}"'
 
+        def split_comment(rest):
+            """Tách chú thích cuối dòng kiểu python-dotenv: '#' ngoài nháy, đứng sau khoảng trắng."""
+            quote = ""
+            escaped = False
+            for index, char in enumerate(rest):
+                if escaped:
+                    escaped = False
+                elif char == "\\" and quote:
+                    escaped = True
+                elif quote:
+                    if char == quote:
+                        quote = ""
+                elif char in "\"'":
+                    quote = char
+                elif char == "#" and (index == 0 or rest[index - 1].isspace()):
+                    return rest[:index], rest[index:]
+            return rest, ""
+
         handled = set()
         new_lines = []
         for line in lines:
             stripped = line.strip()
             if stripped and not stripped.startswith("#") and "=" in stripped:
-                k, _ = stripped.split("=", 1)
+                k, rest = stripped.split("=", 1)
                 k = k.strip()
                 if k in updates:
-                    new_lines.append(f"{k}={format_env_val(updates[k])}\n")
+                    _, comment = split_comment(rest)
+                    tail = f" {comment.rstrip()}" if comment else ""
+                    new_lines.append(f"{k}={format_env_val(updates[k])}{tail}\n")
                     handled.add(k)
                     continue
             new_lines.append(line)
 
         for k, v in updates.items():
             if k not in handled:
+                # .env thiếu newline cuối dòng sẽ bị nối liền key mới.
+                if new_lines and not new_lines[-1].endswith("\n"):
+                    new_lines[-1] += "\n"
                 new_lines.append(f"{k}={format_env_val(v)}\n")
 
         with open(ENV_FILE, "w", encoding="utf-8") as f:
@@ -140,18 +163,28 @@ class UpdaterState:
 
     @property
     def force_update_event(self) -> asyncio.Event:
-        """Đảm bảo Event luôn gắn với Event Loop đang hoạt động"""
+        """Event gắn đúng Event Loop đang chạy mà không nuốt tín hiệu đang chờ.
+
+        Event chưa wait() có _loop = None. Bản cũ đổi Event cả khi _loop là None,
+        nên trigger_update() vừa set bị bỏ (lệnh cập nhật ngay bị mất). Chỉ đổi
+        khi Event đã gắn với loop khác, và giữ nguyên trạng thái set().
+        """
+        event = self._force_update_event
+        if event is None:
+            self._force_update_event = asyncio.Event()
+            return self._force_update_event
+
         try:
             current_loop = asyncio.get_running_loop()
         except RuntimeError:
-            current_loop = None
-
-        if self._force_update_event is None:
-            self._force_update_event = asyncio.Event()
-        elif current_loop and getattr(self._force_update_event, "_loop", None) is not current_loop:
-            self._force_update_event = asyncio.Event()
-
-        return self._force_update_event
+            return event
+        bound = getattr(event, "_loop", None)  # ponytail: asyncio.Event không có get_loop(); đổi sang API công khai khi có
+        if bound is not None and bound is not current_loop:
+            was_set = event.is_set()
+            event = self._force_update_event = asyncio.Event()
+            if was_set:
+                event.set()
+        return event
 
     def trigger_update(self):
         """Kích hoạt cập nhật profile ngay lập tức"""

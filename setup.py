@@ -92,6 +92,9 @@ def save_env(updates: dict):
 
     for k, v in updates.items():
         if k not in handled:
+            # .env thiếu newline cuối dòng sẽ bị nối liền key mới.
+            if new_lines and not new_lines[-1].endswith("\n"):
+                new_lines[-1] += "\n"
             new_lines.append(f"{k}={format_env_val(v)}\n")
 
     with open(ENV_FILE, "w", encoding="utf-8") as f:
@@ -220,7 +223,7 @@ def test_lastfm_user(username: str, api_key: str = "") -> tuple:
 def configure_telegram(config: dict) -> dict:
     print(f"\n{BOLD}{CYAN}=== 1. CẤU HÌNH TELEGRAM API (USER ACCOUNT) ==={RESET}")
     print(f"Lấy API_ID và API_HASH tại: {CYAN}https://my.telegram.org{RESET}")
-    print(f"(Nhấn Enter để giữ nguyên giá trị mặc định trong ngoặc vuông)\n")
+    print("(Nhấn Enter để giữ nguyên giá trị mặc định trong ngoặc vuông)\n")
 
     curr_id = config.get("API_ID", DEFAULT_CONFIG["API_ID"])
     in_id = input(f"Nhập API_ID [{curr_id}]: ").strip()
@@ -384,18 +387,18 @@ def configure_display(config: dict) -> dict:
     timezone = in_tz if in_tz else curr_tz
 
     curr_lang = config.get("LANGUAGE", DEFAULT_CONFIG["LANGUAGE"])
-    print(f"\nNgôn ngữ hiển thị (LANGUAGE): vi = Tiếng Việt, en = English")
+    print("\nNgôn ngữ hiển thị (LANGUAGE): vi = Tiếng Việt, en = English")
     in_lang = input(f"Chọn ngôn ngữ (vi/en) [{curr_lang}]: ").strip().lower()
     language = in_lang if in_lang in ("vi", "en") else curr_lang
 
     curr_nfmt = config.get("NAME_FORMAT", DEFAULT_CONFIG["NAME_FORMAT"])
-    print(f"\nCác từ khóa hỗ trợ: {{base_name}}, HH, mm, ss, DD, MM, YYYY, {{gmt}}, {{random}}, {{thu}}, {{day}}, {{city}}, {{music}}, {{music_or_weather}}")
+    print("\nCác từ khóa hỗ trợ: {base_name}, HH, mm, ss, DD, MM, YYYY, {gmt}, {random}, {thu}, {day}, {city}, {music}, {music_or_weather}")
     print("Ví dụ mẫu: {base_name} | HH:mm - DD/MM | {gmt} | {random}")
     in_nfmt = input(f"Định dạng Tên (NAME_FORMAT) [{curr_nfmt}]: ").strip()
     name_format = in_nfmt if in_nfmt else curr_nfmt
 
     curr_bfmt = config.get("BIO_FORMAT", DEFAULT_CONFIG["BIO_FORMAT"])
-    print(f"\nCác từ khóa hỗ trợ: {{weather}}, {{music}}, {{music_or_weather}}, HH, mm, DD, MM, YYYY, {{city}}")
+    print("\nCác từ khóa hỗ trợ: {weather}, {music}, {music_or_weather}, HH, mm, DD, MM, YYYY, {city}")
     print("Ví dụ mẫu: {music_or_weather} ⏰ HH:mm hoặc {weather} ⏰ HH:mm")
     in_bfmt = input(f"Định dạng Bio (BIO_FORMAT) [{curr_bfmt}]: ").strip()
     bio_format = in_bfmt if in_bfmt else curr_bfmt
@@ -412,11 +415,10 @@ def preview_profile(config: dict):
     print(f"\n{BOLD}{CYAN}=== XEM TRƯỚC (PREVIEW) PROFILE TELEGRAM ==={RESET}")
     base_name = config.get("BASE_NAME", "tên")
     city = config.get("CITY", "Bac Ninh")
-    tz_str = config.get("TIMEZONE", "Asia/Ho_Chi_Minh")
 
     try:
         from profile_engine import generate_preview, generate_bio_preview
-        p_name, _ = generate_preview()
+        p_name, _ = generate_preview(config)
         bio_preview = generate_bio_preview(config)
     except Exception:
         p_name = f"{base_name} | 12:00 - 01/01/2026"
@@ -424,7 +426,7 @@ def preview_profile(config: dict):
         bio_preview = {
             "current": p_bio,
             "current_len": len(p_bio),
-            "with_music": f"🎧 Blinding Lights - The Weeknd ⏰ 12:00",
+            "with_music": "🎧 Blinding Lights - The Weeknd ⏰ 12:00",
             "with_music_len": 40,
             "no_music": p_bio,
             "no_music_len": len(p_bio),
@@ -442,11 +444,11 @@ def preview_profile(config: dict):
     print(f"  │  {CYAN}{bio_preview['with_music']}{RESET} ({bio_preview['with_music_len']}/70 ký tự)")
     print(f"  ├─ {BOLD}KỊCH BẢN BIO KHI KHÔNG NGHE NHẠC:{RESET}")
     print(f"  │  {CYAN}{bio_preview['no_music']}{RESET} ({bio_preview['no_music_len']}/70 ký tự)")
-    print(f"  └────────────────────────────────────────────────")
+    print("  └────────────────────────────────────────────────")
 
 def run_wizard():
     print(f"\n{BOLD}{CYAN}╔═══════════════════════════════════════════════════════════╗")
-    print(f"║     HƯỚNG DẪN CÀI ĐẶT NHANH (FULL SETUP WIZARD)           ║")
+    print("║     HƯỚNG DẪN CÀI ĐẶT NHANH (FULL SETUP WIZARD)           ║")
     print(f"╚═══════════════════════════════════════════════════════════╝{RESET}")
 
     check_dependencies()

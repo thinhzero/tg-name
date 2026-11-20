@@ -162,6 +162,18 @@ class HelperSecurityTests(unittest.IsolatedAsyncioTestCase):
             self.helper.test_weather_api_sync("private-weather-key", "Hanoi")
         self.assertTrue(urlopen.call_args.args[0].full_url.startswith("https://"))
 
+    async def test_connection_errors_never_echo_api_keys(self):
+        for func, args in ((self.helper.test_weather_api_sync, ("private-weather-key", "Hanoi")),
+                           (self.helper.test_lastfm_user_sync, ("someone", "private-lastfm-key"))):
+            with self.subTest(func=func.__name__):
+                def boom(request, timeout=0):
+                    raise OSError("cannot open https://api.example/?appid=private-weather-key&api_key=private-lastfm-key")
+                with patch.object(self.helper.urllib.request, "urlopen", side_effect=boom):
+                    ok, message = func(*args)
+                self.assertFalse(ok)
+                self.assertNotIn("private-weather-key", message)
+                self.assertNotIn("private-lastfm-key", message)
+
     async def test_help_is_short_and_explains_the_new_commands(self):
         for lang in ("vi", "en"):
             for helper in (False, True):

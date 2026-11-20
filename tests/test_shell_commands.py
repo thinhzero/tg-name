@@ -208,6 +208,13 @@ class ShellFormattingTests(unittest.IsolatedAsyncioTestCase):
         for value in (github, telegram, "private data"):
             self.assertNotIn(value, redacted)
 
+    async def test_query_parameters_with_keys_are_redacted_without_knowing_the_value(self):
+        text = "https://api.example/data?q=Hanoi&appid=unknown-key&units=metric&api_key=another-key"
+        redacted = shell_commands.redact(text, [])
+        for value in ("unknown-key", "another-key"):
+            self.assertNotIn(value, redacted)
+        self.assertIn("q=Hanoi", redacted)
+
     async def test_empty_output_has_a_readable_placeholder(self):
         self.assertIn("không có output", format_shell_result(ShellResult("true", "", 0)))
 

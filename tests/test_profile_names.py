@@ -84,5 +84,21 @@ class ProfileNameTests(unittest.TestCase):
                     asyncio.run(run_case(template, last, retry))
 
 
+    def test_missing_city_falls_back_to_configured_or_default(self):
+        async def result(config):
+            fake_state = SimpleNamespace(config=config)
+            with patch.object(self.module.aiohttp, "ClientSession", side_effect=RuntimeError("offline")):
+                return await self.module.get_detailed_weather(None, "", "UTC", fake_state)
+
+        for config, expected in (
+            ({"LANGUAGE": "vi"}, "Bac Ninh"),
+            ({"LANGUAGE": "vi", "CITY": "Hanoi"}, "Hanoi"),
+            ({"LANGUAGE": "vi", "CITY": "   "}, "Bac Ninh"),
+        ):
+            with self.subTest(config=config):
+                data = asyncio.run(result(config))
+                self.assertEqual(data["city"], expected)
+                self.assertIn(expected, data["formatted"])
+
 if __name__ == "__main__":
     unittest.main()

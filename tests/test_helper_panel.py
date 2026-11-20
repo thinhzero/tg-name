@@ -349,6 +349,28 @@ class HelperPanelHandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.run_handler("user_input_handler", self.event("/home"))
         self.helper.state.update_config.assert_not_called()
 
+    async def test_other_slash_commands_are_not_saved_as_pending_dialog_input(self):
+        for action, text in (
+            ("input_name", "/setcity Hanoi"),
+            ("input_name", "/bioformat {city}"),
+            ("input_city", "/setname Bob"),
+            ("input_city", "/lastfm someone"),
+            ("input_fmt_name", "/setcity Hanoi"),
+            ("input_fmt_bio", "/setname Bob"),
+        ):
+            self.helper.user_sessions[42] = {"action": action}
+            await self.run_handler("user_input_handler", self.event(text))
+        self.helper.state.update_config.assert_not_called()
+
+    async def test_own_command_with_value_applies_once_and_closes_dialog(self):
+        self.helper.user_sessions[42] = {"action": "input_city"}
+        event = self.event("/setcity Hanoi")
+        await self.run_handler("setcity_cmd", event)
+        await self.run_handler("user_input_handler", event)
+        self.helper.state.update_config.assert_called_once_with({"CITY": "Hanoi"})
+        self.assertNotIn(42, self.helper.user_sessions)
+        event.reply.assert_awaited_once()
+
     async def test_secret_input_is_deleted_even_when_the_response_edits_panel(self):
         await self.run_handler("callback_handler", self.event(data="setup_lastfm_key"))
         event = self.event("a" * 32)

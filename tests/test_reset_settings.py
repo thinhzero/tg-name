@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 import os
 import stat
@@ -91,6 +92,39 @@ class ResetStorageTests(unittest.TestCase):
         self.state.is_resetting = True
         with self.assertRaises(RuntimeError):
             self.state.update_config({"API_HASH": "new-private-hash"})
+
+    def test_update_config_keeps_trailing_comment_and_hash_inside_value(self):
+        self.env.write_text('API_ID="123"  # giữ chú thích\nCITY="a # b"\nRAW=a#b\n')
+        self.state.update_config({"API_ID": "999", "CITY": "Hanoi", "RAW": "x#y"})
+        self.assertEqual(
+            self.env.read_text(),
+            'API_ID="999" # giữ chú thích\nCITY="Hanoi"\nRAW="x#y"\n',
+        )
+        self.assertEqual(self.module.dotenv_values(self.env)["CITY"], "Hanoi")
+
+    def test_append_to_env_without_trailing_newline_does_not_merge_lines(self):
+        self.env.write_text('BOT_TOKEN="fake-bot-token"\nADMIN_ID="42"\nCITY=Bac Ninh')
+        self.state.update_config({"LASTFM_USERNAME": "bob"})
+        self.assertEqual(self.state.config["CITY"], "Bac Ninh")
+        self.assertEqual(self.state.config["LASTFM_USERNAME"], "bob")
+        self.assertEqual(
+            self.env.read_text(),
+            'BOT_TOKEN="fake-bot-token"\nADMIN_ID="42"\nCITY=Bac Ninh\nLASTFM_USERNAME="bob"\n',
+        )
+
+    def test_trigger_update_survives_until_the_loop_waits(self):
+        async def case():
+            # engine.start() tạo Event mới trước khi loop đầu tiên chạy.
+            self.state._force_update_event = asyncio.Event()
+            self.state.trigger_update()
+            event = self.state.force_update_event
+            self.assertTrue(event.is_set())
+            await asyncio.wait_for(event.wait(), timeout=1)
+            event.clear()
+            self.state.trigger_update()
+            self.assertIs(self.state.force_update_event, event)
+            self.assertTrue(event.is_set())
+        asyncio.run(case())
 
     def test_confirmation_is_bound_to_user_single_use_and_expires(self):
         requests = self.reset.ResetRequests()

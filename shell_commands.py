@@ -42,6 +42,8 @@ def redact(text, values):
     for value in sorted(set(values), key=len, reverse=True):
         if value:
             text = text.replace(value, "[REDACTED]")
+    # Key chưa nạp vào config (VD vừa gõ) vẫn lộ trong URL lỗi.
+    text = re.sub(r"(?i)\b(appid|api_key|apikey|token|access_token|key)=[^&\s\"'<>]+", r"\1=[REDACTED]", text)
     text = re.sub(r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", "[REDACTED]", text)
     text = re.sub(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b", "[REDACTED]", text)
     return re.sub(r"-----BEGIN [^\n]*PRIVATE KEY-----.*?(?:-----END [^\n]*PRIVATE KEY-----|$)", "[REDACTED PRIVATE KEY]", text, flags=re.S)

@@ -2,7 +2,7 @@
 i18n.py - Hỗ trợ đa ngôn ngữ (Tiếng Việt & English) cho Telegram Profile Updater & Helper Bot.
 """
 
-from typing import Dict, Any
+from typing import Dict
 
 LANGUAGES = {
     "vi": "Tiếng Việt 🇻🇳",

@@ -33,13 +33,13 @@ from telethon.errors import (
 )
 
 from updater_state import state, DEFAULT_NAME_FORMAT
-from profile_engine import engine, generate_preview, get_lastfm_track
+from profile_engine import engine, generate_preview
 from i18n import get_text
 from bot_updater import bot_updater, run_with_restart, run_update_check, run_update_action, update_requests, notify_update_completed
 from random_names import random_names
 from bot_setup import run_api_setup
 from reset_control import reset_requests, reset_notice, reset_buttons, apply_config_reset, cleanup_reset_sessions
-from shell_commands import shell_runner, run_shell_message, config_secrets
+from shell_commands import shell_runner, run_shell_message, config_secrets, redact
 from helper_panel import HelperPanels
 from presence import presence, ping_message, parse_afk_args
 from bot_commands import register_helper_commands
@@ -50,6 +50,15 @@ from speed_test import speed_tests
 
 # Lưu trạng thái đàm thoại của user: user_id -> {"action": ..., "data": ...}
 user_sessions = {}
+
+# Tiền tố lệnh được phép gõ kèm khi đang chờ nhập cho từng bước.
+DIALOG_PREFIXES = {
+    "input_name": ("/setname ", "/basename ", "/name ", ".name "),
+    "input_fmt_name": ("/setnameformat ", "/nameformat ", ".nameformat "),
+    "input_fmt_bio": ("/setbioformat ", "/bioformat ", "/setbio ", "/bio ", ".bioformat ", ".bio "),
+    "input_city": ("/setcity ", "/city ", ".city "),
+    "input_lastfm_user": ("/lastfm ", "/setlastfm ", ".lastfm "),
+}
 
 
 def begin_user_dialog(event, action):
@@ -205,6 +214,10 @@ def secret_status(value, lang="vi"):
         return "Configured (hidden)" if value else "Not configured"
     return "Đã cấu hình (ẩn)" if value else "Chưa cấu hình"
 
+def safe_sync_error(exc, *extra_secrets):
+    """Lỗi urllib chứa cả URL kèm appid/api_key; che trước khi gửi vào chat."""
+    return redact(str(exc), [*config_secrets(state.config), *extra_secrets])
+
 def test_weather_api_sync(api_key: str, city: str):
     """Kiểm tra API Key OpenWeatherMap đồng bộ"""
     if not api_key:
@@ -227,7 +240,7 @@ def test_weather_api_sync(api_key: str, city: str):
             return False, f"Không tìm thấy thành phố '{city}' (404)."
         return False, f"Lỗi HTTP {e.code}: {e.reason}"
     except Exception as e:
-        return False, f"Lỗi kết nối: {e}"
+        return False, f"Lỗi kết nối: {safe_sync_error(e, api_key)}"
 
 def test_lastfm_user_sync(username: str, api_key: str = "") -> tuple:
     """Kiểm tra kết nối và tính hợp lệ của tài khoản Last.fm"""
@@ -258,7 +271,7 @@ def test_lastfm_user_sync(username: str, api_key: str = "") -> tuple:
                 return True, f"Kết nối Last.fm tốt! (User {username} chưa có scrobbles)."
             return False, f"Mã HTTP: {resp.status}"
     except Exception as e:
-        return False, f"Lỗi kết nối Last.fm: {e}"
+        return False, f"Lỗi kết nối Last.fm: {safe_sync_error(e, api_key)}"
 
 # ============================================================
 # BÀN PHÍM NÚT BẤM (INLINE KEYBOARDS)
@@ -419,7 +432,7 @@ def format_settings_text(lang: str = None):
             f"• <b>NAME_FORMAT:</b> <code>{escape(state.config.get('NAME_FORMAT') or '')}</code>\n"
             f"• <b>BIO_FORMAT:</b> <code>{escape(state.config.get('BIO_FORMAT') or '')}</code>\n\n"
             + get_text("profile_name_hint", lang) + "\n\n"
-            f"<i>Tap an option below to configure:</i>"
+            "<i>Tap an option below to configure:</i>"
         )
     else:
         has_sess = "✔ Đã cấu hình" if state.config.get("SESSION_STRING") else "✘ Chưa có (Cần đăng nhập)"
@@ -440,7 +453,7 @@ def format_settings_text(lang: str = None):
             f"• <b>Định dạng Tên:</b> <code>{escape(state.config.get('NAME_FORMAT') or '')}</code>\n"
             f"• <b>Định dạng Bio:</b> <code>{escape(state.config.get('BIO_FORMAT') or '')}</code>\n\n"
             + get_text("profile_name_hint", lang) + "\n\n"
-            f"<i>Bấm vào một mục bên dưới để cấu hình:</i>"
+            "<i>Bấm vào một mục bên dưới để cấu hình:</i>"
         )
 
 def format_weather_card(lang: str = None):
@@ -1333,9 +1346,6 @@ def register_bot_handlers(bot_client: TelegramClient):
 
     async def _user_input_handler_impl(event):
         if not is_admin(event.sender_id): return
-        if event.raw_text.strip() == "/cancel": return
-        if re.match(r"^/(?:ip|up)(?:@\w+)?(?:\s|$)", event.raw_text.strip()): return
-        if re.match(r"^/(?:updaterandom|lsrandom|rmrandom|help|updatecheck|start|home|setup|login|reset|settings|shell|afk|on|ping|whois|l|cancel|speedtest|speetest|speed|sp|status|update|pause|resume|lang|language|preview|previewbio|weather|music|nowplaying)(?:@\w+)?(?:\s|$)", event.raw_text.strip()): return
 
         sess = user_sessions.get(event.sender_id)
         if not sess: return
@@ -1344,32 +1354,15 @@ def register_bot_handlers(bot_client: TelegramClient):
         text = event.raw_text.strip()
         lang = state.config.get("LANGUAGE", "vi")
 
-        # Loại bỏ tiền tố lệnh nếu người dùng vô tình gõ kèm trong chế độ hội thoại
-        if action == "input_name":
-            for pfx in ("/setname", "/basename", "/name", ".name"):
-                if text.lower().startswith(pfx):
-                    text = text[len(pfx):].strip()
-                    break
-        elif action == "input_fmt_name":
-            for pfx in ("/setnameformat", "/nameformat", ".nameformat"):
-                if text.lower().startswith(pfx):
-                    text = text[len(pfx):].strip()
-                    break
-        elif action == "input_fmt_bio":
-            for pfx in ("/setbioformat", "/bioformat", "/setbio", "/bio", ".bioformat", ".bio"):
-                if text.lower().startswith(pfx):
-                    text = text[len(pfx):].strip()
-                    break
-        elif action == "input_city":
-            for pfx in ("/setcity", "/city", ".city"):
-                if text.lower().startswith(pfx):
-                    text = text[len(pfx):].strip()
-                    break
-        elif action == "input_lastfm_user":
-            for pfx in ("/lastfm", "/setlastfm", ".lastfm"):
-                if text.lower().startswith(pfx):
-                    text = text[len(pfx):].strip()
-                    break
+        # Lệnh có sẵn tham số (VD: "/setcity Hanoi") do handler lệnh xử lý; ở đây chỉ
+        # đóng hội thoại để không lưu lặp lại và không nuốt lệnh thành dữ liệu nhập.
+        for pfx in DIALOG_PREFIXES.get(action, ()):
+            if text.lower().startswith(pfx) and text[len(pfx):].strip():
+                user_sessions.pop(event.sender_id, None)
+                return
+        # Lệnh khác (gõ "/..." khi đang chờ nhập) cũng không phải dữ liệu nhập.
+        if text.startswith("/"):
+            return
 
         # 1. Đổi tên
         if action == "input_name":

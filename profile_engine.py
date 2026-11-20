@@ -17,6 +17,12 @@ from updater_state import state, DEFAULT_NAME_FORMAT
 from random_names import random_names
 from bot_updater import notify_update_completed
 from chat_logging import chat_log
+from shell_commands import config_secrets, redact
+
+
+def safe_error(exc):
+    """Lỗi aiohttp chứa cả URL kèm API key; che trước khi in log hoặc hiện ở /status."""
+    return redact(str(exc), config_secrets(state.config))
 
 def get_weather_icon(desc: str) -> str:
     d = (desc or "").lower()
@@ -55,6 +61,7 @@ def get_time(timezone: str, state):
 async def get_detailed_weather(city: str, weather_api_key: str, timezone: str, state, lang: str = None) -> dict:
     """Lấy thông tin thời tiết chi tiết từ OpenWeatherMap hoặc wttr.in fallback (hỗ trợ vi/en)"""
     import urllib.parse
+    city = str(city or "").strip() or str(state.config.get("CITY") or "").strip() or "Bac Ninh"
     lang = lang or state.config.get("LANGUAGE", "vi")
     lang_code = "en" if lang == "en" else "vi"
     feels_label = "Feels like" if lang_code == "en" else "Cảm nhận"
@@ -102,7 +109,7 @@ async def get_detailed_weather(city: str, weather_api_key: str, timezone: str, s
                             "formatted": weather_medium
                         }
         except Exception as e:
-            print(f"[⚠️] OpenWeatherMap lỗi ({e}), chuyển sang wttr.in...")
+            print(f"[⚠️] OpenWeatherMap lỗi ({safe_error(e)}), chuyển sang wttr.in...")
 
     # 2. Dự phòng thông minh qua wttr.in (không cần API key, hỗ trợ vi/en)
     try:
@@ -165,7 +172,7 @@ async def get_detailed_weather(city: str, weather_api_key: str, timezone: str, s
                         "formatted": weather_medium
                     }
     except Exception as e:
-        print(f"[⚠️] wttr.in lỗi: {e}")
+        print(f"[⚠️] wttr.in lỗi: {safe_error(e)}")
 
     # 3. Fallback an toàn nếu cả 2 dịch vụ đều lỗi
     fallback_desc = "No data" if lang_code == "en" else "Không có dữ liệu"
@@ -234,7 +241,7 @@ async def get_lastfm_track(username: str, api_key: str = "") -> dict:
                     "formatted": formatted
                 }
     except Exception as e:
-        print(f"[LỖI Last.fm]: {e}")
+        print(f"[LỖI Last.fm]: {safe_error(e)}")
         return {"is_playing": False, "track": "", "artist": "", "album": "", "scrobbles": "", "formatted": ""}
 
 def render_format(template: str, base_name: str, weather, city: str, tz_str: str, music_info: dict = None, random_text: str = None) -> str:
@@ -672,8 +679,8 @@ class ProfileEngine:
                         print(f"[⚠️] Bio quá 70 ký tự, đã rút gọn: {fallback_bio}")
                     except Exception as e:
                         chat_log.emit("error", {"action": "profile", "error": type(e).__name__})
-                        state.last_error = str(e)
-                        print(f"[❌] Lỗi cập nhật profile: {e}")
+                        state.last_error = safe_error(e)
+                        print(f"[❌] Lỗi cập nhật profile: {safe_error(e)}")
 
                 now = datetime.now(tz)
                 sleep_time = max(1, 60 - now.second)
@@ -692,8 +699,8 @@ class ProfileEngine:
                 break
             except Exception as e:
                 chat_log.emit("error", {"action": "profile loop", "error": type(e).__name__})
-                state.last_error = str(e)
-                print(f"[❌] Lỗi vòng lặp: {e}")
+                state.last_error = safe_error(e)
+                print(f"[❌] Lỗi vòng lặp: {safe_error(e)}")
                 await asyncio.sleep(5)
 
 engine = ProfileEngine(state)
