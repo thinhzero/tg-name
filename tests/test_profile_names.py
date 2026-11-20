@@ -84,6 +84,20 @@ class ProfileNameTests(unittest.TestCase):
                     asyncio.run(run_case(template, last, retry))
 
 
+    def test_emoji_limits_are_counted_like_telegram(self):
+        # Telegram đếm UTF-16: mỗi emoji 2 đơn vị. Cắt theo code point sẽ gửi
+        # tên dài 96 đơn vị và bị API từ chối, profile không bao giờ cập nhật.
+        emoji = "🌤"
+        first, last = self.render("{base_name} {random}", emoji * 40, emoji * 40)
+        for field in (first, last):
+            self.assertLessEqual(len(field.encode("utf-16-le")) // 2, 64)
+        self.assertEqual(first, emoji * 32)
+        with patch.object(self.module.random_names, "choose", return_value=emoji * 40):
+            p_bio = self.module.generate_bio_preview({"BIO_FORMAT": "{random}", "LANGUAGE": "vi"})
+        self.assertEqual(p_bio["current_len"], 80)
+        self.assertTrue(p_bio["is_over_limit"])
+        self.assertLessEqual(len(p_bio["current"].encode("utf-16-le")) // 2, 70)
+
     def test_missing_city_falls_back_to_configured_or_default(self):
         async def result(config):
             fake_state = SimpleNamespace(config=config)

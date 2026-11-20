@@ -393,12 +393,28 @@ def render_format(template: str, base_name: str, weather, city: str, tz_str: str
     res = re.sub(r"\{(base_name|random)\}", lambda match: values[match.group(1)], res)
     return res.strip()
 
+def text_units(text) -> int:
+    """Telegram đếm UTF-16: emoji chiếm 2 đơn vị."""
+    return len(str(text or "").encode("utf-16-le")) // 2
+
+def clip_units(text, limit):
+    """Cắt theo đơn vị UTF-16 như Telegram đếm; emoji tính 2 nên [:limit] có thể vượt giới hạn."""
+    text = str(text or "")
+    if len(text.encode("utf-16-le")) // 2 <= limit:
+        return text
+    units = 0
+    for index, char in enumerate(text):
+        units += len(char.encode("utf-16-le")) // 2
+        if units > limit:
+            return text[:index]
+    return text
+
 def render_profile_name(template: str, base_name: str, weather, city: str, tz_str: str, music_info: dict = None, random_text: str = None) -> tuple:
     """Keep the literal base in first_name and render only the template suffix."""
     suffix_template = (template or DEFAULT_NAME_FORMAT).replace("{base_name}", "")
     # render_format treats an empty template as the default, so skip it here.
     suffix = render_format(suffix_template, base_name, weather, city, tz_str, music_info, random_text) if suffix_template.strip() else ""
-    return base_name[:64], suffix[:64]
+    return clip_units(base_name, 64), clip_units(suffix, 64)
 
 
 def generate_preview(config: dict = None) -> tuple:
@@ -424,9 +440,7 @@ def generate_preview(config: dict = None) -> tuple:
     first_name, last_name = render_profile_name(name_format, base_name, weather, city, tz_str, music_info, random_text)
     p_name = " ".join(part for part in (first_name, last_name) if part)
 
-    p_bio = render_format(bio_format, base_name, weather, city, tz_str, music_info, random_text)
-    if len(p_bio) > 70:
-        p_bio = p_bio[:70]
+    p_bio = clip_units(render_format(bio_format, base_name, weather, city, tz_str, music_info, random_text), 70)
 
     return p_name, p_bio
 
@@ -469,14 +483,14 @@ def generate_bio_preview(config: dict = None, template: str = None) -> dict:
 
     return {
         "template": bio_format,
-        "current": bio_current[:70] if len(bio_current) > 70 else bio_current,
+        "current": clip_units(bio_current, 70),
         "current_raw": bio_current,
-        "current_len": len(bio_current),
-        "is_over_limit": len(bio_current) > 70,
-        "with_music": bio_with_music[:70] if len(bio_with_music) > 70 else bio_with_music,
-        "with_music_len": len(bio_with_music),
-        "no_music": bio_no_music[:70] if len(bio_no_music) > 70 else bio_no_music,
-        "no_music_len": len(bio_no_music),
+        "current_len": text_units(bio_current),
+        "is_over_limit": text_units(bio_current) > 70,
+        "with_music": clip_units(bio_with_music, 70),
+        "with_music_len": text_units(bio_with_music),
+        "no_music": clip_units(bio_no_music, 70),
+        "no_music_len": text_units(bio_no_music),
         "weather_summary": state.weather_data.get("weather_full", state.current_weather or f"📍 {city}") if state.weather_data else (state.current_weather or f"📍 {city}")
     }
 
@@ -651,8 +665,7 @@ class ProfileEngine:
                 new_name = " ".join(part for part in (first_name, last_name) if part)
 
                 new_bio = render_format(bio_format, base_name, weather_dict, city, current_tz, music_info, random_text)
-                if len(new_bio) > 70:
-                    new_bio = new_bio[:70]
+                new_bio = clip_units(new_bio, 70)
 
                 state.current_name = new_name
                 state.current_bio = new_bio
@@ -672,7 +685,7 @@ class ProfileEngine:
                         print(f"[⏳] FloodWait: Chờ {e.seconds} giây...")
                         await asyncio.sleep(e.seconds)
                     except AboutTooLongError:
-                        fallback_bio = f"📍 {city} ⏰ {gio}"
+                        fallback_bio = clip_units(f"📍 {city} ⏰ {gio}", 70)
                         await self.user_client(UpdateProfileRequest(first_name=first_name, last_name=last_name, about=fallback_bio))
                         state.current_bio = fallback_bio
                         chat_log.emit("profile", {"name": new_name, "bio": fallback_bio})

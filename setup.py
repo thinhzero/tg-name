@@ -417,27 +417,30 @@ def preview_profile(config: dict):
     city = config.get("CITY", "Bac Ninh")
 
     try:
-        from profile_engine import generate_preview, generate_bio_preview
+        from profile_engine import clip_units, generate_preview, generate_bio_preview, text_units
         p_name, _ = generate_preview(config)
         bio_preview = generate_bio_preview(config)
     except Exception:
+        # Thiếu dependency: chỉ cần đếm đúng để cảnh báo, cắt thô là đủ cho preview.
+        text_units = lambda text: len(str(text or "").encode("utf-16-le")) // 2
+        clip_units = lambda text, limit: str(text or "")[:limit]
         p_name = f"{base_name} | 12:00 - 01/01/2026"
         p_bio = f"📍 {city} ⏰ 12:00"
         bio_preview = {
             "current": p_bio,
-            "current_len": len(p_bio),
+            "current_len": text_units(p_bio),
             "with_music": "🎧 Blinding Lights - The Weeknd ⏰ 12:00",
             "with_music_len": 40,
             "no_music": p_bio,
-            "no_music_len": len(p_bio),
-            "is_over_limit": len(p_bio) > 70
+            "no_music_len": text_units(p_bio),
+            "is_over_limit": text_units(p_bio) > 70
         }
 
-    trunc_name_notice = f" {YELLOW}(Tối đa 64 ký tự){RESET}" if len(p_name) > 64 else f" {GREEN}(Hợp lệ){RESET}"
+    trunc_name_notice = f" {YELLOW}(Tối đa 64 ký tự){RESET}" if text_units(p_name) > 64 else f" {GREEN}(Hợp lệ){RESET}"
     bio_valid_notice = f" {RED}(VƯỢT GIỚI HẠN 70 KÝ TỰ!){RESET}" if bio_preview["is_over_limit"] else f" {GREEN}(Hợp lệ){RESET}"
 
     print(f"\n  ┌─ {BOLD}TÊN HIỂN THỊ (First Name):{RESET}")
-    print(f"  │  {GREEN}{p_name[:64]}{RESET} ({len(p_name)}/64 ký tự){trunc_name_notice}")
+    print(f"  │  {GREEN}{clip_units(p_name, 64)}{RESET} ({text_units(p_name)}/64 ký tự){trunc_name_notice}")
     print(f"  ├─ {BOLD}TIỂU SỬ (Bio/About) THỰC TẾ:{RESET}")
     print(f"  │  {GREEN}{bio_preview['current']}{RESET} ({bio_preview['current_len']}/70 ký tự){bio_valid_notice}")
     print(f"  ├─ {BOLD}KỊCH BẢN BIO KHI PHÁT NHẠC (Last.fm):{RESET}")

@@ -357,6 +357,8 @@ class HelperPanelHandlerTests(unittest.IsolatedAsyncioTestCase):
             ("input_city", "/lastfm someone"),
             ("input_fmt_name", "/setcity Hanoi"),
             ("input_fmt_bio", "/setname Bob"),
+            ("input_name", "/setname@MyBot Bob"),
+            ("input_city", "/setcity@MyBot Hanoi"),
         ):
             self.helper.user_sessions[42] = {"action": action}
             await self.run_handler("user_input_handler", self.event(text))
@@ -370,6 +372,16 @@ class HelperPanelHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.helper.state.update_config.assert_called_once_with({"CITY": "Hanoi"})
         self.assertNotIn(42, self.helper.user_sessions)
         event.reply.assert_awaited_once()
+
+    async def test_bootstrap_language_buttons_still_switch_language(self):
+        # Nút 🇻🇳/🇬🇧 của màn cài đặt API vẫn còn trong lịch sử chat sau khi
+        # Helper chạy; trước đây chúng bị đổi thành menu_setup nên đổi ngôn ngữ mất.
+        with patch.object(self.helper, "register_helper_commands", new=AsyncMock(return_value=True)) as register:
+            event = self.event(data="bootstrap_en")
+            await self.run_handler("callback_handler", event)
+            self.helper.state.update_config.assert_any_call({"LANGUAGE": "en"})
+            register.assert_awaited_with(self.client, 42, "en")
+            event.edit.assert_awaited_once()
 
     async def test_secret_input_is_deleted_even_when_the_response_edits_panel(self):
         await self.run_handler("callback_handler", self.event(data="setup_lastfm_key"))
@@ -480,6 +492,44 @@ class ProfileInterfaceTests(unittest.TestCase):
                 self.assertIn("&lt;Name&gt;", text)
                 self.assertIn("&lt;suffix&gt;", text)
                 self.assertIn("64", text)
+
+    def test_hostile_text_in_profile_data_cannot_truncate_html_messages(self):
+        """Mot "<" trong ten/thanh pho/thoi tiet tung lam mat phan sau tin nhan."""
+        import helper_bot
+        from telethon.extensions import html
+        from updater_state import state
+
+        hostile = {"LANGUAGE": "vi", "CITY": "<b>Hanoi</b>", "BASE_NAME": "<i>X</i>",
+                   "NAME_FORMAT": "{base_name} | <b>", "BIO_FORMAT": "{weather} & <i>"}
+        weather = {"temp": "<i>25</i>", "desc": "a<b", "icon": "x<y", "humidity": "50%",
+                   "wind": "3m/s", "pressure": "1013", "sunrise": "06:00", "sunset": "18:00",
+                   "weather_short": "x<y"}
+        with patch.dict(state.config, hostile), \
+                patch.object(state, "weather_data", weather, create=True), \
+                patch.object(state, "current_music", "<b>Song</b>", create=True), \
+                patch.object(state, "current_name", "<i>nm</i>", create=True), \
+                patch.object(state, "current_bio", "<b>bio</b>", create=True), \
+                patch.object(state, "last_error", "<script>x</script>", create=True), \
+                patch.object(helper_bot, "generate_preview", return_value=("<i>X</i> | <b>", "{weather} & <i>")):
+            for func in (helper_bot.format_weather_card, helper_bot.format_settings_text,
+                         helper_bot.format_dashboard, helper_bot.format_bio_preview_card,
+                         helper_bot.format_profile_preview, helper_bot.format_setup_guide):
+                with self.subTest(func=func.__name__):
+                    text = func("vi")
+                    parsed, _ = html.parse(text)
+                    self.assertEqual(parsed.rstrip(), text.replace("<i>", "").replace("</i>", "")
+                                     .replace("<b>", "").replace("</b>", "").replace("<code>", "")
+                                     .replace("</code>", "").replace("<script>", "").replace("</script>", "")
+                                     .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").rstrip())
+
+    def test_dashboard_survives_weather_data_without_weather_full(self):
+        import helper_bot
+        from updater_state import state
+        with patch.object(state, "weather_data", {"temp": "25"}, create=True), \
+                patch.object(state, "current_weather", "", create=True):
+            text = helper_bot.format_dashboard("vi")
+        # Trước đây escape(None) ném AttributeError; giờ rơi về "Chưa có thông tin".
+        self.assertIn("Thời tiết", text)
 
     def test_main_keyboard_offers_private_ping(self):
         import helper_bot

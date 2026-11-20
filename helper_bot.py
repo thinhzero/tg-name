@@ -33,7 +33,7 @@ from telethon.errors import (
 )
 
 from updater_state import state, DEFAULT_NAME_FORMAT
-from profile_engine import engine, generate_preview
+from profile_engine import clip_units, engine, generate_preview, text_units as units
 from i18n import get_text
 from bot_updater import bot_updater, run_with_restart, run_update_check, run_update_action, update_requests, notify_update_completed
 from random_names import random_names
@@ -373,7 +373,10 @@ def format_dashboard(lang: str = None):
     has_session = get_text("has_session", lang) if state.config.get("SESSION_STRING") else get_text("no_session", lang)
     music_label = get_text("field_music", lang)
     music_line = f"{music_label} {escape(state.current_music)}\n" if state.current_music else ""
-    weather_display = state.weather_data.get("weather_full") if state.weather_data else (state.current_weather or get_text("no_info", lang))
+    # weather_data có thể chưa có khóa weather_full (dữ liệu cũ/thiếu);
+    # get() trả None và escape(None) làm /status ném AttributeError.
+    weather_display = ((state.weather_data or {}).get("weather_full")
+                       or state.current_weather or get_text("no_info", lang))
     lang_display = "Tiếng Việt 🇻🇳" if lang == "vi" else "English 🇬🇧"
 
     total_str = get_text("field_total_updates", lang)
@@ -398,14 +401,14 @@ def format_dashboard(lang: str = None):
 
 def format_profile_preview(lang="vi"):
     name, bio = generate_preview()
-    first = (state.config.get("BASE_NAME") or "tên").strip()[:64]
+    first = clip_units((state.config.get("BASE_NAME") or "tên").strip(), 64)
     last = name[len(first):].strip() if name.startswith(first) else name
     en = lang == "en"
     return (
         f"👁️ <b>{'PROFILE PREVIEW' if en else 'XEM TRƯỚC PROFILE'}</b>\n\n"
-        f"• <b>{'First name' if en else 'Tên'}:</b> <code>{escape(first)}</code> ({len(first)}/64)\n"
-        f"• <b>{'Last name · suffix' if en else 'Họ · hậu tố'}:</b> <code>{escape(last) or '—'}</code> ({len(last)}/64)\n"
-        f"• <b>Bio:</b> <code>{escape(bio)}</code> ({len(bio)}/70)\n\n"
+        f"• <b>{'First name' if en else 'Tên'}:</b> <code>{escape(first)}</code> ({units(first)}/64)\n"
+        f"• <b>{'Last name · suffix' if en else 'Họ · hậu tố'}:</b> <code>{escape(last) or '—'}</code> ({units(last)}/64)\n"
+        f"• <b>Bio:</b> <code>{escape(bio)}</code> ({units(bio)}/70)\n\n"
         + get_text("profile_name_hint", lang)
     )
 
@@ -470,18 +473,21 @@ def format_weather_card(lang: str = None):
     pressure = w.get("pressure") or "1013hPa"
     sunrise = w.get("sunrise") or "N/A"
     sunset = w.get("sunset") or "N/A"
-    short_str = w.get("weather_short") or f"{icon} {temp}"
+    short_str = escape(w.get("weather_short") or f"{icon} {temp}")
     source = "OpenWeatherMap API" if state.config.get("WEATHER_API") else ("wttr.in (Auto free multi-source)" if lang == "en" else "wttr.in (Tự động đa nguồn)")
 
-    title = get_text("weather_card_title", lang, city=city.upper())
-    cond = get_text("weather_condition", lang, icon=icon, desc=desc)
-    t_line = get_text("weather_temp", lang, temp=temp, feels=feels)
-    h_line = get_text("weather_humidity", lang, hum=hum)
-    w_line = get_text("weather_wind", lang, wind=wind)
-    p_line = get_text("weather_pressure", lang, pressure=pressure)
-    sr_line = get_text("weather_sunrise", lang, sunrise=sunrise)
-    ss_line = get_text("weather_sunset", lang, sunset=sunset)
-    src_line = get_text("weather_source", lang, source=source)
+    # Giá trị thời tiết đến từ API/wttr.in và tên thành phố do người dùng nhập;
+    # escape trước khi ghép vào HTML, nếu không "<" sẽ cắt cụt cả tin nhắn.
+    e = lambda value: escape(str(value))
+    title = get_text("weather_card_title", lang, city=e(city.upper()))
+    cond = get_text("weather_condition", lang, icon=e(icon), desc=e(desc))
+    t_line = get_text("weather_temp", lang, temp=e(temp), feels=e(feels))
+    h_line = get_text("weather_humidity", lang, hum=e(hum))
+    w_line = get_text("weather_wind", lang, wind=e(wind))
+    p_line = get_text("weather_pressure", lang, pressure=e(pressure))
+    sr_line = get_text("weather_sunrise", lang, sunrise=e(sunrise))
+    ss_line = get_text("weather_sunset", lang, sunset=e(sunset))
+    src_line = get_text("weather_source", lang, source=e(source))
     tags_hdr = get_text("weather_tags_title", lang)
 
     return (
@@ -498,9 +504,9 @@ def format_weather_card(lang: str = None):
         f"{tags_hdr}\n"
         f"• <code>{{weather}}</code>\n"
         f"• <code>{{weather_short}}</code> (e.g. <code>{short_str}</code>)\n"
-        f"• <code>{{temp}}</code> (<code>{temp}</code>) | <code>{{feels_like}}</code> (<code>{feels}</code>)\n"
-        f"• <code>{{humidity}}</code> (<code>{hum}</code>) | <code>{{wind}}</code> (<code>{wind}</code>)\n"
-        f"• <code>{{weather_desc}}</code> (<code>{desc}</code>) | <code>{{weather_icon}}</code> (<code>{icon}</code>)"
+        f"• <code>{{temp}}</code> (<code>{escape(temp)}</code>) | <code>{{feels_like}}</code> (<code>{escape(feels)}</code>)\n"
+        f"• <code>{{humidity}}</code> (<code>{escape(hum)}</code>) | <code>{{wind}}</code> (<code>{escape(wind)}</code>)\n"
+        f"• <code>{{weather_desc}}</code> (<code>{escape(desc)}</code>) | <code>{{weather_icon}}</code> (<code>{escape(icon)}</code>)"
     )
 
 def format_bio_preview_card(lang: str = None):
@@ -515,7 +521,7 @@ def format_bio_preview_card(lang: str = None):
 
     music_user = state.config.get("LASTFM_USERNAME")
     if music_user:
-        music_status = f"✔ <code>{music_user}</code>"
+        music_status = f"✔ <code>{escape(music_user)}</code>"
     else:
         music_status = "✘ Not connected (/lastfm)" if lang == "en" else "✘ Chưa kết nối (/lastfm)"
 
@@ -523,17 +529,17 @@ def format_bio_preview_card(lang: str = None):
         f"{get_text('bio_preview_title', lang)}\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"{get_text('bio_template_label', lang)}\n"
-        f"  <code>{cur_fmt}</code>\n\n"
+        f"  <code>{escape(cur_fmt)}</code>\n\n"
         f"{get_text('bio_actual_label', lang)}\n"
-        f"  👉 <b>{cur_bio}</b>\n"
+        f"  👉 <b>{escape(cur_bio)}</b>\n"
         f"  {get_text('bio_length_label', lang, len=cur_len, status=status_icon)}\n"
         f"• <b>Last.fm:</b> {music_status}\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"{get_text('bio_scenarios_title', lang)}\n\n"
         f"{get_text('bio_scenario_music', lang)}\n"
-        f"👉 <code>{bio_data['with_music']}</code> ({bio_data['with_music_len']}/70)\n\n"
+        f"👉 <code>{escape(bio_data['with_music'])}</code> ({bio_data['with_music_len']}/70)\n\n"
         f"{get_text('bio_scenario_no_music', lang)}\n"
-        f"👉 <code>{bio_data['no_music']}</code> ({bio_data['no_music_len']}/70)\n\n"
+        f"👉 <code>{escape(bio_data['no_music'])}</code> ({bio_data['no_music_len']}/70)\n\n"
         f"{get_text('bio_tip', lang)}"
     )
 
@@ -813,9 +819,9 @@ def register_userbot_handlers(client: TelegramClient):
                 state.trigger_update()
                 _, p_bio = generate_preview()
                 if cur_lang == "en":
-                    await event.edit(f"✅ <i>Updated BIO_FORMAT!</i>\n• <b>Pattern:</b> <code>{arg}</code>\n• <b>Preview Bio:</b> <code>{p_bio}</code> ({len(p_bio)}/70)", parse_mode="html")
+                    await event.edit(f"✅ <i>Updated BIO_FORMAT!</i>\n• <b>Pattern:</b> <code>{escape(arg)}</code>\n• <b>Preview Bio:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70)", parse_mode="html")
                 else:
-                    await event.edit(f"✅ <i>Đã đổi BIO_FORMAT!</i>\n• <b>Mẫu:</b> <code>{arg}</code>\n• <b>Bio hiển thị mới:</b> <code>{p_bio}</code> ({len(p_bio)}/70 ký tự)", parse_mode="html")
+                    await event.edit(f"✅ <i>Đã đổi BIO_FORMAT!</i>\n• <b>Mẫu:</b> <code>{escape(arg)}</code>\n• <b>Bio hiển thị mới:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70 ký tự)", parse_mode="html")
             else:
                 await event.edit(format_bio_preview_card(cur_lang), parse_mode="html")
 
@@ -834,9 +840,9 @@ def register_userbot_handlers(client: TelegramClient):
             state.trigger_update()
             p_name, _ = generate_preview()
             if cur_lang == "en":
-                await event.edit(f"✅ <i>Changed BASE_NAME to:</i> <b>{arg}</b>\n• <b>Preview Name:</b> <code>{p_name}</code> ({len(p_name)}/64)", parse_mode="html")
+                await event.edit(f"✅ <i>Changed BASE_NAME to:</i> <b>{escape(arg)}</b>\n• <b>Preview Name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)", parse_mode="html")
             else:
-                await event.edit(f"✅ <i>Đã đổi BASE_NAME thành:</i> <b>{arg}</b>\n• <b>Tên hiển thị mới:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)", parse_mode="html")
+                await event.edit(f"✅ <i>Đã đổi BASE_NAME thành:</i> <b>{escape(arg)}</b>\n• <b>Tên hiển thị mới:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)", parse_mode="html")
 
         elif cmd in ("nameformat", "setnameformat"):
             if not arg:
@@ -847,22 +853,22 @@ def register_userbot_handlers(client: TelegramClient):
             state.trigger_update()
             p_name, _ = generate_preview()
             if cur_lang == "en":
-                await event.edit(f"✅ <i>Updated NAME_FORMAT!</i>\n• <b>Pattern:</b> <code>{arg}</code>\n• <b>Preview Name:</b> <code>{p_name}</code> ({len(p_name)}/64)", parse_mode="html")
+                await event.edit(f"✅ <i>Updated NAME_FORMAT!</i>\n• <b>Pattern:</b> <code>{escape(arg)}</code>\n• <b>Preview Name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)", parse_mode="html")
             else:
-                await event.edit(f"✅ <i>Đã đổi NAME_FORMAT!</i>\n• <b>Mẫu:</b> <code>{arg}</code>\n• <b>Tên hiển thị mới:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)", parse_mode="html")
+                await event.edit(f"✅ <i>Đã đổi NAME_FORMAT!</i>\n• <b>Mẫu:</b> <code>{escape(arg)}</code>\n• <b>Tên hiển thị mới:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)", parse_mode="html")
 
         elif cmd == "lastfm":
             if not arg:
                 curr_u = state.config.get("LASTFM_USERNAME") or "Chưa cấu hình"
-                await event.edit(f"🎵 <i>Tài khoản Last.fm hiện tại:</i> <code>{curr_u}</code>\n<i>Để đổi:</i> <code>.lastfm &lt;username&gt;</code>", parse_mode="html")
+                await event.edit(f"🎵 <i>Tài khoản Last.fm hiện tại:</i> <code>{escape(curr_u)}</code>\n<i>Để đổi:</i> <code>.lastfm &lt;username&gt;</code>", parse_mode="html")
                 return
             state.update_config({"LASTFM_USERNAME": arg})
             state.trigger_update()
-            await event.edit(f"✅ <i>Đã kết nối Last.fm:</i> <b>{arg}</b> (Đang kiểm tra nhạc...)", parse_mode="html")
+            await event.edit(f"✅ <i>Đã kết nối Last.fm:</i> <b>{escape(arg)}</b> (Đang kiểm tra nhạc...)", parse_mode="html")
 
         elif cmd == "music":
             if state.current_music:
-                await event.edit(f"🎧 <b>ĐANG NGHE:</b> {escape(state.current_music)}\n• <b>Bài:</b> <code>{state.music_track}</code>\n• <b>Ca sĩ:</b> <code>{state.music_artist}</code>\n• <b>Tổng scrobbles:</b> <code>{state.music_scrobbles}</code>", parse_mode="html")
+                await event.edit(f"🎧 <b>ĐANG NGHE:</b> {escape(state.current_music)}\n• <b>Bài:</b> <code>{escape(state.music_track)}</code>\n• <b>Ca sĩ:</b> <code>{escape(state.music_artist)}</code>\n• <b>Tổng scrobbles:</b> <code>{escape(state.music_scrobbles)}</code>", parse_mode="html")
             else:
                 lastfm_user = state.config.get("LASTFM_USERNAME")
                 if not lastfm_user:
@@ -876,7 +882,7 @@ def register_userbot_handlers(client: TelegramClient):
                 return
             state.update_config({"CITY": arg})
             state.trigger_update()
-            await event.edit(f"✅ <i>Đã đổi thành phố thành:</i> <b>{arg}</b> (Đang cập nhật...)", parse_mode="html")
+            await event.edit(f"✅ <i>Đã đổi thành phố thành:</i> <b>{escape(arg)}</b> (Đang cập nhật...)", parse_mode="html")
 
         elif cmd == "pause":
             state.is_paused = True
@@ -981,7 +987,7 @@ def register_bot_handlers(bot_client: TelegramClient):
         lang = state.config.get("LANGUAGE", "vi")
         await event.reply(format_settings_text(lang), parse_mode="html", buttons=get_settings_keyboard(lang))
 
-    @on(events.NewMessage(pattern=r"^/(?:lang|language)(?:\s+(.*))?$"))
+    @on(events.NewMessage(pattern=r"^/(?:lang|language)(?:@\w+)?(?:\s+(.*))?$"))
     async def lang_cmd(event):
         if not is_admin(event.sender_id): return
         arg = (event.pattern_match.group(1) or "").strip().lower()
@@ -999,14 +1005,14 @@ def register_bot_handlers(bot_client: TelegramClient):
             lang = state.config.get("LANGUAGE", "vi")
             await event.reply(get_text("choose_language", lang), parse_mode="html", buttons=get_language_keyboard(lang))
 
-    @on(events.NewMessage(pattern=r"^/help$"))
+    @on(events.NewMessage(pattern=r"^/help(?:@\w+)?\s*$"))
     async def help_cmd(event):
         if not is_admin(event.sender_id): return
         lang = state.config.get("LANGUAGE", "vi")
         msg = format_help(lang, helper=True)
         await event.reply(msg, parse_mode="html", buttons=get_main_keyboard(lang))
 
-    @on(events.NewMessage(pattern=r"^/login$"))
+    @on(events.NewMessage(pattern=r"^/login(?:@\w+)?\s*$"))
     async def login_cmd(event):
         if not is_admin(event.sender_id): return
         await cancel_user_dialog(event.sender_id)
@@ -1019,12 +1025,12 @@ def register_bot_handlers(bot_client: TelegramClient):
         )
         await event.reply(msg, parse_mode="html", buttons=get_cancel_keyboard())
 
-    @on(events.NewMessage(pattern=r"^/status$"))
+    @on(events.NewMessage(pattern=r"^/status(?:@\w+)?\s*$"))
     async def status_cmd(event):
         if not is_admin(event.sender_id): return
         await event.reply(format_dashboard(), parse_mode="html", buttons=get_main_keyboard())
 
-    @on(events.NewMessage(pattern=r"^/update$"))
+    @on(events.NewMessage(pattern=r"^/update(?:@\w+)?\s*$"))
     async def update_cmd(event):
         if not is_admin(event.sender_id): return
         state.trigger_update()
@@ -1095,7 +1101,7 @@ def register_bot_handlers(bot_client: TelegramClient):
         lang = state.config.get("LANGUAGE", "vi")
         await handle_random_command(event, cmd, arg, lang, helper=True)
 
-    @on(events.NewMessage(pattern=r"^/preview$"))
+    @on(events.NewMessage(pattern=r"^/preview(?:@\w+)?\s*$"))
     async def preview_cmd(event):
         if not is_admin(event.sender_id): return
         lang = state.config.get("LANGUAGE", "vi")
@@ -1124,13 +1130,13 @@ def register_bot_handlers(bot_client: TelegramClient):
             if lang == "en":
                 prompt = (
                     f"✏️ <b>CHANGE FIXED NAME (BASE_NAME)</b>\n"
-                    f"Current: <code>{curr}</code>\n\n"
+                    f"Current: <code>{escape(curr)}</code>\n\n"
                     f"👉 <b>Please enter your new name (e.g. <code>HzzMonet</code>):</b>"
                 )
             else:
                 prompt = (
                     f"✏️ <b>ĐỔI TÊN CỐ ĐỊNH (BASE_NAME)</b>\n"
-                    f"Tên hiện tại: <code>{curr}</code>\n\n"
+                    f"Tên hiện tại: <code>{escape(curr)}</code>\n\n"
                     f"👉 <b>Vui lòng gửi tên mới của bạn (Ví dụ: <code>HzzMonet</code>):</b>"
                 )
             await event.reply(prompt, parse_mode="html", buttons=get_cancel_keyboard(lang))
@@ -1140,14 +1146,14 @@ def register_bot_handlers(bot_client: TelegramClient):
         p_name, _ = generate_preview()
         if lang == "en":
             resp_msg = (
-                f"✅ <b>Changed BASE_NAME to:</b> <code>{val}</code>\n"
-                f"• <b>New display name:</b> <code>{p_name}</code> ({len(p_name)}/64)\n\n"
+                f"✅ <b>Changed BASE_NAME to:</b> <code>{escape(val)}</code>\n"
+                f"• <b>New display name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)\n\n"
                 f"<i>Telegram Profile is updating...</i>"
             )
         else:
             resp_msg = (
-                f"✅ <b>Đã đổi BASE_NAME thành:</b> <code>{val}</code>\n"
-                f"• <b>Tên hiển thị mới:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)\n\n"
+                f"✅ <b>Đã đổi BASE_NAME thành:</b> <code>{escape(val)}</code>\n"
+                f"• <b>Tên hiển thị mới:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)\n\n"
                 f"<i>Profile Telegram đang được cập nhật...</i>"
             )
         await event.reply(resp_msg, parse_mode="html", buttons=get_main_keyboard(lang))
@@ -1185,15 +1191,15 @@ def register_bot_handlers(bot_client: TelegramClient):
         if lang == "en":
             resp_msg = (
                 f"✅ <b>Updated Name format!</b>\n\n"
-                f"• <b>Format:</b> <code>{val}</code>\n"
-                f"• <b>Preview Name:</b> <code>{p_name}</code> ({len(p_name)}/64)\n\n"
+                f"• <b>Format:</b> <code>{escape(val)}</code>\n"
+                f"• <b>Preview Name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)\n\n"
                 f"<i>Telegram Profile is updating...</i>"
             )
         else:
             resp_msg = (
                 f"✅ <b>Đã cập nhật định dạng tên!</b>\n\n"
-                f"• <b>Mẫu:</b> <code>{val}</code>\n"
-                f"• <b>Tên hiển thị mới:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)\n\n"
+                f"• <b>Mẫu:</b> <code>{escape(val)}</code>\n"
+                f"• <b>Tên hiển thị mới:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)\n\n"
                 f"<i>Profile Telegram đang được cập nhật...</i>"
             )
         await event.reply(resp_msg, parse_mode="html", buttons=get_main_keyboard(lang))
@@ -1238,20 +1244,20 @@ def register_bot_handlers(bot_client: TelegramClient):
         if lang == "en":
             resp_msg = (
                 f"✅ <b>Updated Bio format!</b>\n\n"
-                f"• <b>Format:</b> <code>{val}</code>\n"
-                f"• <b>Preview Bio:</b> <code>{p_bio}</code> ({len(p_bio)}/70)\n\n"
+                f"• <b>Format:</b> <code>{escape(val)}</code>\n"
+                f"• <b>Preview Bio:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70)\n\n"
                 f"<i>Telegram Profile is updating...</i>"
             )
         else:
             resp_msg = (
                 f"✅ <b>Đã cập nhật định dạng Bio!</b>\n\n"
-                f"• <b>Mẫu:</b> <code>{val}</code>\n"
-                f"• <b>Bio hiển thị mới:</b> <code>{p_bio}</code> ({len(p_bio)}/70 ký tự)\n\n"
+                f"• <b>Mẫu:</b> <code>{escape(val)}</code>\n"
+                f"• <b>Bio hiển thị mới:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70 ký tự)\n\n"
                 f"<i>Profile Telegram đang được cập nhật...</i>"
             )
         await event.reply(resp_msg, parse_mode="html", buttons=get_main_keyboard(lang))
 
-    @on(events.NewMessage(pattern=r"^/setcity(?:\s+(.*))?$"))
+    @on(events.NewMessage(pattern=r"^/setcity(?:@\w+)?(?:\s+(.*))?$"))
     async def setcity_cmd(event):
         if not is_admin(event.sender_id): return
         val = (event.pattern_match.group(1) or "").strip()
@@ -1261,22 +1267,22 @@ def register_bot_handlers(bot_client: TelegramClient):
             return
         state.update_config({"CITY": val})
         state.trigger_update()
-        await event.reply(f"✅ Đã đổi <b>Thành phố</b> thành: <code>{val}</code>", parse_mode="html", buttons=get_main_keyboard())
+        await event.reply(f"✅ Đã đổi <b>Thành phố</b> thành: <code>{escape(val)}</code>", parse_mode="html", buttons=get_main_keyboard())
 
-    @on(events.NewMessage(pattern=r"^/pause$"))
+    @on(events.NewMessage(pattern=r"^/pause(?:@\w+)?\s*$"))
     async def pause_cmd(event):
         if not is_admin(event.sender_id): return
         state.is_paused = True
         await event.reply("⏸️ <b>Đã tạm dừng tự động cập nhật profile!</b>", parse_mode="html", buttons=get_main_keyboard())
 
-    @on(events.NewMessage(pattern=r"^/resume$"))
+    @on(events.NewMessage(pattern=r"^/resume(?:@\w+)?\s*$"))
     async def resume_cmd(event):
         if not is_admin(event.sender_id): return
         state.is_paused = False
         state.trigger_update()
         await event.reply("▶️ <b>Đã tiếp tục tự động cập nhật profile!</b>", parse_mode="html", buttons=get_main_keyboard())
 
-    @on(events.NewMessage(pattern=r"^/(?:set)?lastfm(?:\s+(.*))?$"))
+    @on(events.NewMessage(pattern=r"^/(?:set)?lastfm(?:@\w+)?(?:\s+(.*))?$"))
     async def lastfm_cmd(event):
         if not is_admin(event.sender_id): return
         val = (event.pattern_match.group(1) or "").strip()
@@ -1285,7 +1291,7 @@ def register_bot_handlers(bot_client: TelegramClient):
             curr = state.config.get("LASTFM_USERNAME") or "Chưa cấu hình"
             await event.reply(
                 f"🎵 <b>CẤU HÌNH TÀI KHOẢN LAST.FM (NGHE NHẠC)</b>\n"
-                f"• Tài khoản hiện tại: <code>{curr}</code>\n\n"
+                f"• Tài khoản hiện tại: <code>{escape(curr)}</code>\n\n"
                 f"👉 <b>Vui lòng gửi Username Last.fm của bạn (hoặc gõ '0' để tắt):</b>",
                 parse_mode="html",
                 buttons=get_cancel_keyboard()
@@ -1297,11 +1303,11 @@ def register_bot_handlers(bot_client: TelegramClient):
         if lastfm_u:
             ok, msg = test_lastfm_user_sync(lastfm_u, state.config.get("LASTFM_API_KEY"))
             res_icon = "✔" if ok else "⚠️"
-            await event.reply(f"✅ Đã kết nối Last.fm: <code>{lastfm_u}</code>\n{res_icon} <i>{msg}</i>", parse_mode="html", buttons=get_main_keyboard())
+            await event.reply(f"✅ Đã kết nối Last.fm: <code>{escape(lastfm_u)}</code>\n{res_icon} <i>{escape(msg)}</i>", parse_mode="html", buttons=get_main_keyboard())
         else:
             await event.reply("✅ Đã tắt liên kết Last.fm.", parse_mode="html", buttons=get_main_keyboard())
 
-    @on(events.NewMessage(pattern=r"^/(?:music|nowplaying)$"))
+    @on(events.NewMessage(pattern=r"^/(?:music|nowplaying)(?:@\w+)?\s*$"))
     async def music_cmd(event):
         if not is_admin(event.sender_id): return
         lastfm_user = state.config.get("LASTFM_USERNAME")
@@ -1314,11 +1320,11 @@ def register_bot_handlers(bot_client: TelegramClient):
                 f"🎵 <b>THÔNG TIN ÂM NHẠC (LAST.FM)</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"• <b>Trạng thái:</b> {status_text}\n"
-                f"• <b>Bài hát:</b> <code>{state.music_track}</code>\n"
-                f"• <b>Nghệ sĩ:</b> <code>{state.music_artist}</code>\n"
+                f"• <b>Bài hát:</b> <code>{escape(state.music_track)}</code>\n"
+                f"• <b>Nghệ sĩ:</b> <code>{escape(state.music_artist)}</code>\n"
                 f"• <b>Tài khoản:</b> <code>{escape(lastfm_user)}</code>\n"
-                f"• <b>Tổng scrobbles:</b> <code>{state.music_scrobbles}</code>\n"
-                f"• <b>Chuỗi hiển thị:</b> <code>{state.current_music}</code>\n"
+                f"• <b>Tổng scrobbles:</b> <code>{escape(state.music_scrobbles)}</code>\n"
+                f"• <b>Chuỗi hiển thị:</b> <code>{escape(state.current_music)}</code>\n"
             )
         else:
             msg = f"🎵 <i>Tài khoản Last.fm:</i> <code>{escape(lastfm_user)}</code>\n<i>Hiện chưa có bài hát nào đang phát hoặc chưa nhận được dữ liệu. Hãy nghe nhạc trên Spotify/Apple Music và kiểm tra lại!</i>"
@@ -1356,8 +1362,10 @@ def register_bot_handlers(bot_client: TelegramClient):
 
         # Lệnh có sẵn tham số (VD: "/setcity Hanoi") do handler lệnh xử lý; ở đây chỉ
         # đóng hội thoại để không lưu lặp lại và không nuốt lệnh thành dữ liệu nhập.
+        # "/setname@Bot Bob" cũng là lệnh có tham số; bỏ hậu tố @bot trước khi so.
+        command_text = re.sub(r"^(/\w+)@\w+", r"\1", text, count=1).lower()
         for pfx in DIALOG_PREFIXES.get(action, ()):
-            if text.lower().startswith(pfx) and text[len(pfx):].strip():
+            if command_text.startswith(pfx) and command_text[len(pfx):].strip():
                 user_sessions.pop(event.sender_id, None)
                 return
         # Lệnh khác (gõ "/..." khi đang chờ nhập) cũng không phải dữ liệu nhập.
@@ -1372,14 +1380,14 @@ def register_bot_handlers(bot_client: TelegramClient):
             p_name, _ = generate_preview()
             if lang == "en":
                 ack = (
-                    f"✅ <b>Updated BASE_NAME:</b> <code>{text}</code>\n"
-                    f"• <b>Preview Name:</b> <code>{p_name}</code> ({len(p_name)}/64)\n\n"
+                    f"✅ <b>Updated BASE_NAME:</b> <code>{escape(text)}</code>\n"
+                    f"• <b>Preview Name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)\n\n"
                     f"<i>Telegram Profile is updating automatically...</i>"
                 )
             else:
                 ack = (
-                    f"✅ <b>Đã cập nhật BASE_NAME:</b> <code>{text}</code>\n"
-                    f"• <b>Tên xem trước:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)\n\n"
+                    f"✅ <b>Đã cập nhật BASE_NAME:</b> <code>{escape(text)}</code>\n"
+                    f"• <b>Tên xem trước:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)\n\n"
                     f"<i>Profile Telegram đang được cập nhật tự động...</i>"
                 )
             await event.reply(ack, parse_mode="html", buttons=get_settings_keyboard(lang))
@@ -1391,8 +1399,8 @@ def register_bot_handlers(bot_client: TelegramClient):
             state.trigger_update()
             # Test thời tiết
             ok, msg = test_weather_api_sync(state.config.get("WEATHER_API"), text)
-            extra = f"\n<i>{msg}</i>" if ok else f"\n⚠️ <i>{msg}</i>"
-            ack = f"✅ Updated <b>City</b>: <code>{text}</code>{extra}" if lang == "en" else f"✅ Đã cập nhật <b>Thành phố</b>: <code>{text}</code>{extra}"
+            extra = f"\n<i>{escape(msg)}</i>" if ok else f"\n⚠️ <i>{escape(msg)}</i>"
+            ack = f"✅ Updated <b>City</b>: <code>{escape(text)}</code>{extra}" if lang == "en" else f"✅ Đã cập nhật <b>Thành phố</b>: <code>{escape(text)}</code>{extra}"
             await event.reply(ack, parse_mode="html", buttons=get_settings_keyboard(lang))
 
         # Đổi tài khoản Last.fm
@@ -1404,7 +1412,7 @@ def register_bot_handlers(bot_client: TelegramClient):
             if lastfm_u:
                 ok, msg = test_lastfm_user_sync(lastfm_u, state.config.get("LASTFM_API_KEY"))
                 res_icon = "✔" if ok else "⚠️"
-                ack = f"✅ Connected Last.fm: <code>{lastfm_u}</code>\n{res_icon} <i>{msg}</i>" if lang == "en" else f"✅ Đã kết nối Last.fm: <code>{lastfm_u}</code>\n{res_icon} <i>{msg}</i>"
+                ack = f"✅ Connected Last.fm: <code>{escape(lastfm_u)}</code>\n{res_icon} <i>{escape(msg)}</i>" if lang == "en" else f"✅ Đã kết nối Last.fm: <code>{escape(lastfm_u)}</code>\n{res_icon} <i>{escape(msg)}</i>"
                 await event.reply(ack, parse_mode="html", buttons=get_settings_keyboard(lang))
             else:
                 ack = "✅ Disconnected Last.fm." if lang == "en" else "✅ Đã tắt liên kết Last.fm."
@@ -1434,7 +1442,7 @@ def register_bot_handlers(bot_client: TelegramClient):
             state.trigger_update()
             ok, msg = test_weather_api_sync(api_key, state.config.get("CITY"))
             res_icon = "✔" if ok else "⚠️"
-            ack = f"✅ Updated <b>WEATHER_API</b>!\n{res_icon} <i>{msg}</i>" if lang == "en" else f"✅ Đã cập nhật <b>WEATHER_API</b>!\n{res_icon} <i>{msg}</i>"
+            ack = f"✅ Updated <b>WEATHER_API</b>!\n{res_icon} <i>{escape(msg)}</i>" if lang == "en" else f"✅ Đã cập nhật <b>WEATHER_API</b>!\n{res_icon} <i>{escape(msg)}</i>"
             await event.reply(ack, parse_mode="html", buttons=get_settings_keyboard(lang))
 
         # 4. Đổi Múi giờ tùy chỉnh
@@ -1442,7 +1450,7 @@ def register_bot_handlers(bot_client: TelegramClient):
             user_sessions.pop(event.sender_id, None)
             state.update_config({"TIMEZONE": text})
             state.trigger_update()
-            ack = f"✅ Updated <b>TIMEZONE</b>: <code>{text}</code>" if lang == "en" else f"✅ Đã cập nhật <b>TIMEZONE</b>: <code>{text}</code>"
+            ack = f"✅ Updated <b>TIMEZONE</b>: <code>{escape(text)}</code>" if lang == "en" else f"✅ Đã cập nhật <b>TIMEZONE</b>: <code>{escape(text)}</code>"
             await event.reply(ack, parse_mode="html", buttons=get_settings_keyboard(lang))
 
         # 5. Đổi API_ID & HASH
@@ -1474,14 +1482,14 @@ def register_bot_handlers(bot_client: TelegramClient):
             p_name, _ = generate_preview()
             if lang == "en":
                 ack = (
-                    f"✅ <b>Saved NAME_FORMAT:</b> <code>{text}</code>\n"
-                    f"• <b>Preview Name:</b> <code>{p_name}</code> ({len(p_name)}/64)\n\n"
+                    f"✅ <b>Saved NAME_FORMAT:</b> <code>{escape(text)}</code>\n"
+                    f"• <b>Preview Name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)\n\n"
                     f"<i>Telegram Profile is updating automatically...</i>"
                 )
             else:
                 ack = (
-                    f"✅ <b>Đã lưu NAME_FORMAT:</b> <code>{text}</code>\n"
-                    f"• <b>Tên xem trước:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)\n\n"
+                    f"✅ <b>Đã lưu NAME_FORMAT:</b> <code>{escape(text)}</code>\n"
+                    f"• <b>Tên xem trước:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)\n\n"
                     f"<i>Profile Telegram đang được cập nhật tự động...</i>"
                 )
             await event.reply(ack, parse_mode="html", buttons=get_format_keyboard(lang))
@@ -1493,14 +1501,14 @@ def register_bot_handlers(bot_client: TelegramClient):
             _, p_bio = generate_preview()
             if lang == "en":
                 ack = (
-                    f"✅ <b>Saved BIO_FORMAT:</b> <code>{text}</code>\n"
-                    f"• <b>Preview Bio:</b> <code>{p_bio}</code> ({len(p_bio)}/70)\n\n"
+                    f"✅ <b>Saved BIO_FORMAT:</b> <code>{escape(text)}</code>\n"
+                    f"• <b>Preview Bio:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70)\n\n"
                     f"<i>Telegram Profile is updating automatically...</i>"
                 )
             else:
                 ack = (
-                    f"✅ <b>Đã lưu BIO_FORMAT:</b> <code>{text}</code>\n"
-                    f"• <b>Bio xem trước:</b> <code>{p_bio}</code> ({len(p_bio)}/70 ký tự)\n\n"
+                    f"✅ <b>Đã lưu BIO_FORMAT:</b> <code>{escape(text)}</code>\n"
+                    f"• <b>Bio xem trước:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70 ký tự)\n\n"
                     f"<i>Profile Telegram đang được cập nhật tự động...</i>"
                 )
             await event.reply(ack, parse_mode="html", buttons=get_format_keyboard(lang))
@@ -1530,7 +1538,7 @@ def register_bot_handlers(bot_client: TelegramClient):
 
                 await msg_wait.delete()
                 await event.reply(
-                    f"📩 <b>Mã xác nhận (OTP) đã được gửi tới ứng dụng Telegram của số {phone}!</b>\n\n"
+                    f"📩 <b>Mã xác nhận (OTP) đã được gửi tới ứng dụng Telegram của số {escape(phone)}!</b>\n\n"
                     f"👉 <b>Vui lòng nhập mã OTP vào đây:</b>\n"
                     f"<i>(Nếu mã có định dạng 12345, bạn có thể gõ 12345 hoặc 1 2 3 4 5)</i>",
                     parse_mode="html",
@@ -1565,7 +1573,7 @@ def register_bot_handlers(bot_client: TelegramClient):
                     f"🎉 <b>ĐĂNG NHẬP THÀNH CÔNG!</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                     f"• <b>Tên tài khoản:</b> {escape(me.first_name or '')} {escape(me.last_name or '')}\n"
-                    f"• <b>Username:</b> @{me.username or 'Không có'}\n"
+                    f"• <b>Username:</b> @{escape(me.username) if me.username else 'Không có'}\n"
                     f"• <b>ID:</b> <code>{me.id}</code>\n\n"
                     f"✔ Đã tự động lưu <b>SESSION_STRING</b> vào file <code>.env</code>!\n"
                     f"Bot sẽ tự chạy cập nhật profile; bạn có thể dùng <b>/setup</b> để chọn tên, múi giờ và định dạng."
@@ -1616,7 +1624,7 @@ def register_bot_handlers(bot_client: TelegramClient):
                     f"🎉 <b>ĐĂNG NHẬP 2FA THÀNH CÔNG!</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                     f"• <b>Tên tài khoản:</b> {escape(me.first_name or '')} {escape(me.last_name or '')}\n"
-                    f"• <b>Username:</b> @{me.username or 'Không có'}\n"
+                    f"• <b>Username:</b> @{escape(me.username) if me.username else 'Không có'}\n"
                     f"• <b>ID:</b> <code>{me.id}</code>\n\n"
                     f"✔ Đã tự động lưu <b>SESSION_STRING</b> vào file <code>.env</code>!"
                 )
@@ -1688,6 +1696,13 @@ def register_bot_handlers(bot_client: TelegramClient):
             await event.edit("Cancelled." if lang == "en" else "Đã hủy reset; cấu hình được giữ nguyên.", buttons=get_settings_keyboard(lang))
             await event.answer()
             return
+        if data in ("bootstrap_vi", "bootstrap_en"):
+            # Nút ngôn ngữ ở màn cài đặt API cũ vẫn bấm được sau khi bot chuyển
+            # sang Helper; trước đây bị gộp thành menu_setup nên đổi ngôn ngữ mất.
+            lang = data.rsplit("_", 1)[1]
+            state.update_config({"LANGUAGE": lang})
+            state.trigger_update()
+            await register_helper_commands(bot_client, event.sender_id, lang)
         if data.startswith("bootstrap_"):
             data = "menu_setup"
         if data.startswith(("setup_", "menu_")) or data == "main_menu":
@@ -1852,11 +1867,11 @@ def register_bot_handlers(bot_client: TelegramClient):
         # 9. Cài đặt Tên cố định
         elif data == "setup_name":
             begin_user_dialog(event, "input_name")
-            curr = escape(state.config.get("BASE_NAME", "tên"))
+            curr = state.config.get("BASE_NAME", "tên")
             if lang == "en":
-                msg = f"✏️ <b>CHANGE FIXED NAME (BASE_NAME)</b>\nCurrent: <code>{curr}</code>\n\n👉 <b>Enter your new name:</b>"
+                msg = f"✏️ <b>CHANGE FIXED NAME (BASE_NAME)</b>\nCurrent: <code>{escape(curr)}</code>\n\n👉 <b>Enter your new name:</b>"
             else:
-                msg = f"✏️ <b>ĐỔI TÊN CỐ ĐỊNH (BASE_NAME)</b>\nHiện tại: <code>{curr}</code>\n\n👉 <b>Nhập tên mới của bạn:</b>"
+                msg = f"✏️ <b>ĐỔI TÊN CỐ ĐỊNH (BASE_NAME)</b>\nHiện tại: <code>{escape(curr)}</code>\n\n👉 <b>Nhập tên mới của bạn:</b>"
             await event.respond(msg + "\n\n" + get_text("profile_name_hint", lang), parse_mode="html", buttons=get_cancel_keyboard(lang))
             await event.answer()
 
@@ -1865,9 +1880,9 @@ def register_bot_handlers(bot_client: TelegramClient):
             begin_user_dialog(event, "input_city")
             curr = state.config.get("CITY", "Bac Ninh")
             if lang == "en":
-                msg = f"📍 <b>CHANGE CITY</b>\nCurrent: <code>{curr}</code>\n\n👉 <b>Enter new city name:</b>\n<i>(e.g. Hanoi, Ho Chi Minh, Da Nang, London, New York)</i>"
+                msg = f"📍 <b>CHANGE CITY</b>\nCurrent: <code>{escape(curr)}</code>\n\n👉 <b>Enter new city name:</b>\n<i>(e.g. Hanoi, Ho Chi Minh, Da Nang, London, New York)</i>"
             else:
-                msg = f"📍 <b>ĐỔI TỈNH / THÀNH PHỐ</b>\nHiện tại: <code>{curr}</code>\n\n👉 <b>Nhập tên thành phố mới:</b>\n<i>(Ví dụ: Hanoi, Ho Chi Minh, Da Nang, Bac Ninh)</i>"
+                msg = f"📍 <b>ĐỔI TỈNH / THÀNH PHỐ</b>\nHiện tại: <code>{escape(curr)}</code>\n\n👉 <b>Nhập tên thành phố mới:</b>\n<i>(Ví dụ: Hanoi, Ho Chi Minh, Da Nang, Bac Ninh)</i>"
             await event.respond(msg, parse_mode="html", buttons=get_cancel_keyboard(lang))
             await event.answer()
 
@@ -1878,14 +1893,14 @@ def register_bot_handlers(bot_client: TelegramClient):
             if lang == "en":
                 msg = (
                     f"⛅ <b>CONFIGURE OPENWEATHERMAP API</b>\n"
-                    f"Current API Key: <code>{curr}</code>\n\n"
+                    f"Current API Key: <code>{escape(curr)}</code>\n\n"
                     f"Get free API Key at: https://home.openweathermap.org/api_keys\n\n"
                     f"👉 <b>Send your new API Key here (or enter '0' to disable):</b>"
                 )
             else:
                 msg = (
                     f"⛅ <b>CẤU HÌNH OPENWEATHERMAP API</b>\n"
-                    f"API Key hiện tại: <code>{curr}</code>\n\n"
+                    f"API Key hiện tại: <code>{escape(curr)}</code>\n\n"
                     f"Lấy API Key miễn phí tại: https://home.openweathermap.org/api_keys\n\n"
                     f"👉 <b>Gửi API Key mới vào đây (hoặc gõ '0' để tắt):</b>"
                 )
@@ -1900,7 +1915,7 @@ def register_bot_handlers(bot_client: TelegramClient):
                 msg = (
                     "🎵 <b>CONFIGURE LAST.FM ACCOUNT (MUSIC)</b>\n"
                     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"• Current account: <code>{curr}</code>\n\n"
+                    f"• Current account: <code>{escape(curr)}</code>\n\n"
                     "Last.fm scrobbles tracks you play on Spotify, Apple Music, YouTube Music...\n\n"
                     "👉 <b>Please enter your Last.fm Username (or enter '0' to disable):</b>"
                 )
@@ -1908,7 +1923,7 @@ def register_bot_handlers(bot_client: TelegramClient):
                 msg = (
                     "🎵 <b>CẤU HÌNH TÀI KHOẢN LAST.FM (NGHE NHẠC)</b>\n"
                     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"• Tài khoản hiện tại: <code>{curr}</code>\n\n"
+                    f"• Tài khoản hiện tại: <code>{escape(curr)}</code>\n\n"
                     "Last.fm tự động scrobble (ghi nhận) bài hát bạn đang nghe từ Spotify, Apple Music, YouTube Music...\n\n"
                     "👉 <b>Vui lòng gửi Username Last.fm của bạn (hoặc gõ '0' để tắt):</b>"
                 )
@@ -1930,7 +1945,7 @@ def register_bot_handlers(bot_client: TelegramClient):
             else:
                 state.update_config({"TIMEZONE": tz_val})
                 state.trigger_update()
-                tz_ack = f"✅ Timezone set to: <code>{tz_val}</code>" if lang == "en" else f"✅ Đã chọn múi giờ: <code>{tz_val}</code>"
+                tz_ack = f"✅ Timezone set to: <code>{escape(tz_val)}</code>" if lang == "en" else f"✅ Đã chọn múi giờ: <code>{escape(tz_val)}</code>"
                 await event.edit(tz_ack, parse_mode="html", buttons=get_settings_keyboard(lang))
             await event.answer()
 
@@ -1964,9 +1979,9 @@ def register_bot_handlers(bot_client: TelegramClient):
                     f"🎨 <b>CUSTOMIZE NAME & BIO FORMAT</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                     f"• <b>NAME_FORMAT:</b> <code>{escape(state.config.get('NAME_FORMAT') or '')}</code>\n"
-                    f"  👉 Current Name: <code>{p_name}</code>\n"
+                    f"  👉 Current Name: <code>{escape(p_name)}</code>\n"
                     f"• <b>BIO_FORMAT:</b> <code>{escape(state.config.get('BIO_FORMAT') or '')}</code>\n"
-                    f"  👉 Current Bio: <code>{p_bio}</code>\n\n"
+                    f"  👉 Current Bio: <code>{escape(p_bio)}</code>\n\n"
                     f"<b>Supported tags:</b> <code>HH</code>, <code>mm</code>, <code>ss</code>, <code>DD</code>, <code>MM</code>, <code>YYYY</code>, <code>{{base_name}}</code>, <code>{{day}}</code>, <code>{{city}}</code>, <code>{{weather}}</code>, <code>{{music}}</code>, <code>{{music_or_weather}}</code>, <code>{{track}}</code>, <code>{{artist}}</code>\n\n"
                     f"<i>Select a preset below or enter a custom pattern:</i>"
                 )
@@ -1975,9 +1990,9 @@ def register_bot_handlers(bot_client: TelegramClient):
                     f"🎨 <b>TÙY BIẾN ĐỊNH DẠNG TÊN & BIO</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                     f"• <b>NAME_FORMAT:</b> <code>{escape(state.config.get('NAME_FORMAT') or '')}</code>\n"
-                    f"  👉 Tên hiện tại: <code>{p_name}</code>\n"
+                    f"  👉 Tên hiện tại: <code>{escape(p_name)}</code>\n"
                     f"• <b>BIO_FORMAT:</b> <code>{escape(state.config.get('BIO_FORMAT') or '')}</code>\n"
-                    f"  👉 Bio hiện tại: <code>{p_bio}</code>\n\n"
+                    f"  👉 Bio hiện tại: <code>{escape(p_bio)}</code>\n\n"
                     f"<b>Từ khóa hỗ trợ:</b> <code>HH</code>, <code>mm</code>, <code>ss</code>, <code>DD</code>, <code>MM</code>, <code>YYYY</code>, <code>{{base_name}}</code>, <code>{{thu}}</code>, <code>{{city}}</code>, <code>{{weather}}</code>, <code>{{music}}</code>, <code>{{music_or_weather}}</code>, <code>{{track}}</code>, <code>{{artist}}</code>\n\n"
                     f"<i>Hãy bấm chọn một trong các mẫu bên dưới hoặc tự nhập mẫu riêng:</i>"
                 )
@@ -2009,9 +2024,9 @@ def register_bot_handlers(bot_client: TelegramClient):
                     msg = (
                         f"🎨 <b>APPLIED NEW {field_title}!</b>\n"
                         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"• <b>Preset:</b> <code>{chosen}</code>\n"
-                        f"• <b>Preview Name:</b> <code>{p_name}</code> ({len(p_name)}/64)\n"
-                        f"• <b>Preview Bio:</b> <code>{p_bio}</code> ({len(p_bio)}/70)\n\n"
+                        f"• <b>Preset:</b> <code>{escape(chosen)}</code>\n"
+                        f"• <b>Preview Name:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64)\n"
+                        f"• <b>Preview Bio:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70)\n\n"
                         f"<i>Telegram Profile is updating automatically...</i>"
                     )
                 else:
@@ -2020,9 +2035,9 @@ def register_bot_handlers(bot_client: TelegramClient):
                     msg = (
                         f"🎨 <b>ĐÃ ÁP DỤNG {field_title} MỚI!</b>\n"
                         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"• <b>Mẫu:</b> <code>{chosen}</code>\n"
-                        f"• <b>Tên xem trước:</b> <code>{p_name}</code> ({len(p_name)}/64 ký tự)\n"
-                        f"• <b>Bio xem trước:</b> <code>{p_bio}</code> ({len(p_bio)}/70 ký tự)\n\n"
+                        f"• <b>Mẫu:</b> <code>{escape(chosen)}</code>\n"
+                        f"• <b>Tên xem trước:</b> <code>{escape(p_name)}</code> ({units(p_name)}/64 ký tự)\n"
+                        f"• <b>Bio xem trước:</b> <code>{escape(p_bio)}</code> ({units(p_bio)}/70 ký tự)\n\n"
                         f"<i>Profile Telegram đang được cập nhật tự động...</i>"
                     )
                 await event.edit(msg, parse_mode="html", buttons=get_format_keyboard(lang))
@@ -2085,15 +2100,15 @@ def register_bot_handlers(bot_client: TelegramClient):
                 msg = (
                     f"🎨 <b>RESTORED DEFAULT FORMATS!</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"• <b>Name:</b> <code>{p_name}</code>\n"
-                    f"• <b>Bio:</b> <code>{p_bio}</code>\n"
+                    f"• <b>Name:</b> <code>{escape(p_name)}</code>\n"
+                    f"• <b>Bio:</b> <code>{escape(p_bio)}</code>\n"
                 )
             else:
                 msg = (
                     f"🎨 <b>ĐÃ KHÔI PHỤC ĐỊNH DẠNG MẶC ĐỊNH!</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"• <b>Tên:</b> <code>{p_name}</code>\n"
-                    f"• <b>Bio:</b> <code>{p_bio}</code>\n"
+                    f"• <b>Tên:</b> <code>{escape(p_name)}</code>\n"
+                    f"• <b>Bio:</b> <code>{escape(p_bio)}</code>\n"
                 )
             await event.edit(msg, parse_mode="html", buttons=get_format_keyboard(lang))
 
