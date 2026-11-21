@@ -71,6 +71,44 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(state.config["BIO_FORMAT"], "line1\nline2 # text")
         self.assertEqual(state.config["TIMEZONE"], "UTC")
 
+    def test_setup_save_env_keeps_trailing_comment(self):
+        # update_config giữ chú thích cuối dòng; save_env cũng phải giữ, nếu không
+        # chạy python setup.py sẽ xóa chú thích người dùng tự viết trong .env.
+        self.env.write_text('API_ID="123"  # giữ chú thích\nCITY="a # b"\n')
+        self.setup_module.save_env({"API_ID": "999", "CITY": "Hanoi"})
+        self.assertEqual(self.env.read_text(), 'API_ID="999" # giữ chú thích\nCITY="Hanoi"\n')
+
+    def test_failed_config_write_keeps_old_env_and_no_temp_files(self):
+        # Ghi thẳng vào .env: lỗi giữa chừng từng làm mất BOT_TOKEN/API_ID.
+        self.env.write_text('BOT_TOKEN="fake-bot-token"\nADMIN_ID="42"\n')
+        old = self.env.read_bytes()
+        state = self.module.UpdaterState()
+        with patch.object(self.module.os, "replace", side_effect=PermissionError("denied")):
+            with self.assertRaises(PermissionError):
+                state.update_config({"BASE_NAME": "new"})
+        self.assertEqual(self.env.read_bytes(), old)
+        self.assertEqual(list(self.env.parent.glob(".env-*")), [])
+        with patch.object(self.setup_module.os, "replace", side_effect=PermissionError("denied")):
+            with self.assertRaises(PermissionError):
+                self.setup_module.save_env({"BASE_NAME": "new"})
+        self.assertEqual(self.env.read_bytes(), old)
+        self.assertEqual(list(self.env.parent.glob(".env-*")), [])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX symlinks")
+    def test_writing_config_keeps_env_symlink(self):
+        real = self.env.parent / "real.env"
+        real.write_text('BOT_TOKEN="fake-bot-token"\nADMIN_ID="42"\n')
+        self.env.unlink(missing_ok=True)
+        self.env.symlink_to(real)
+        state = self.module.UpdaterState()
+        state.update_config({"BASE_NAME": "linked"})
+        self.assertTrue(self.env.is_symlink())
+        self.assertIn("linked", real.read_text())
+        # reset_config cũng phải ghi vào file thật, không để lại bản còn secret.
+        state.reset_config()
+        self.assertTrue(self.env.is_symlink())
+        self.assertNotIn("linked", real.read_text())
+
     @unittest.skipUnless(os.name == "posix", "POSIX file permissions")
     def test_runtime_and_setup_make_env_private(self):
         state = self.module.UpdaterState()

@@ -17,9 +17,11 @@ import sys
 import json
 import asyncio
 import subprocess
+import tempfile
 import urllib.request
 import urllib.parse
 from getpass import getpass
+from pathlib import Path
 
 ENV_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 REQUIREMENTS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "requirements.txt")
@@ -71,6 +73,28 @@ def load_env() -> dict:
         print(f"{RED}[Lỗi khi đọc .env]: {e}{RESET}")
     return config
 
+def split_env_comment(rest: str) -> tuple:
+    """Tách chú thích cuối dòng: '#' ngoài nháy và đứng sau khoảng trắng (kiểu python-dotenv).
+
+    ponytail: trùng với updater_state.split_comment vì setup.py chạy trước khi
+    cài dependency (không import được updater_state). Gộp khi setup.py bỏ vai trò installer.
+    """
+    quote = ""
+    escaped = False
+    for index, char in enumerate(rest):
+        if escaped:
+            escaped = False
+        elif char == "\\" and quote:
+            escaped = True
+        elif quote:
+            if char == quote:
+                quote = ""
+        elif char in "\"'":
+            quote = char
+        elif char == "#" and (index == 0 or rest[index - 1].isspace()):
+            return rest[:index], rest[index:]
+    return rest, ""
+
 def save_env(updates: dict):
     lines = []
     if os.path.exists(ENV_FILE):
@@ -82,10 +106,12 @@ def save_env(updates: dict):
     for line in lines:
         stripped = line.strip()
         if stripped and not stripped.startswith("#") and "=" in stripped:
-            k, _ = stripped.split("=", 1)
+            k, rest = stripped.split("=", 1)
             k = k.strip()
             if k in updates:
-                new_lines.append(f"{k}={format_env_val(updates[k])}\n")
+                _, comment = split_env_comment(rest)
+                tail = f" {comment.rstrip()}" if comment else ""
+                new_lines.append(f"{k}={format_env_val(updates[k])}{tail}\n")
                 handled.add(k)
                 continue
         new_lines.append(line)
@@ -97,10 +123,22 @@ def save_env(updates: dict):
                 new_lines[-1] += "\n"
             new_lines.append(f"{k}={format_env_val(v)}\n")
 
-    with open(ENV_FILE, "w", encoding="utf-8") as f:
-        if os.name == "posix":
-            os.fchmod(f.fileno(), 0o600)
-        f.writelines(new_lines)
+    # Ghi qua file tạm rồi thay thế: lỗi giữa chừng không làm .env bị cắt cụt.
+    target = Path(ENV_FILE).resolve()
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
+                                         prefix=".env-", delete=False) as handle:
+            temporary = Path(handle.name)
+            if os.name == "posix":
+                os.fchmod(handle.fileno(), 0o600)
+            handle.writelines(new_lines)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     print(f"{GREEN}✔ Đã lưu cấu hình vào .env thành công!{RESET}")
 
 def check_dependencies():

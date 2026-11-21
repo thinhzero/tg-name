@@ -128,10 +128,24 @@ class UpdaterState:
                     new_lines[-1] += "\n"
                 new_lines.append(f"{k}={format_env_val(v)}\n")
 
-        with open(ENV_FILE, "w", encoding="utf-8") as f:
-            if os.name == "posix":
-                os.fchmod(f.fileno(), 0o600)
-            f.writelines(new_lines)
+        # Ghi qua file tạm rồi thay thế: mất điện/đầy đĩa giữa chừng không làm
+        # .env bị cắt cụt (mất BOT_TOKEN/API_ID). resolve() để .env symlink vẫn
+        # trỏ đúng file thật thay vì bị thay bằng file thường.
+        target = Path(ENV_FILE).resolve()
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
+                                             prefix=".env-", delete=False) as handle:
+                temporary = Path(handle.name)
+                if os.name == "posix":
+                    os.fchmod(handle.fileno(), 0o600)
+                handle.writelines(new_lines)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, target)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
         self.reload_config()
 
@@ -141,9 +155,11 @@ class UpdaterState:
         if not keep["BOT_TOKEN"] or not keep["ADMIN_ID"].isdigit() or int(keep["ADMIN_ID"]) <= 0:
             raise ValueError("BOT_TOKEN and ADMIN_ID are required for a safe reset")
         remove = (set(self.config) | self._env_keys | set(dotenv_values(ENV_FILE))) - set(keep)
+        # .env có thể là symlink: thay file thật để không để lại bản còn secret.
+        target = Path(ENV_FILE).resolve()
         temp_path = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=Path(ENV_FILE).parent,
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
                                              prefix=".env.reset-", delete=False) as handle:
                 temp_path = Path(handle.name)
                 for key, value in keep.items():
@@ -151,7 +167,7 @@ class UpdaterState:
                     handle.write(f'{key}="{escaped}"\n')
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temp_path, ENV_FILE)
+            os.replace(temp_path, target)
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
