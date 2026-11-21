@@ -522,6 +522,19 @@ class ProfileInterfaceTests(unittest.TestCase):
                                      .replace("</code>", "").replace("<script>", "").replace("</script>", "")
                                      .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").rstrip())
 
+    def test_weather_api_numbers_do_not_crash_the_card(self):
+        # OpenWeatherMap trả temp/humidity/wind dạng số; html.escape() chỉ nhận
+        # str nên trước đây /weather ném AttributeError và không gửi gì.
+        import helper_bot
+        from updater_state import state
+        weather = {"temp": 25, "feels_like": 26, "humidity": 50, "wind": 3,
+                   "pressure": 1013, "desc": "Clear", "icon": "☀️", "weather_short": "☀️ 25"}
+        with patch.dict(state.config, {"LANGUAGE": "vi", "CITY": "Hanoi"}, clear=True), \
+                patch.object(state, "weather_data", weather, create=True):
+            text = helper_bot.format_weather_card("vi")
+        self.assertIn("<code>25</code>", text)
+        self.assertIn("<code>50</code>", text)
+
     def test_dashboard_survives_weather_data_without_weather_full(self):
         import helper_bot
         from updater_state import state

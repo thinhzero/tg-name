@@ -21,7 +21,7 @@ import json
 import asyncio
 import urllib.request
 import urllib.parse
-from html import escape
+from html import escape as _html_escape
 from functools import wraps
 from telethon import TelegramClient, events, Button
 from telethon.sessions import StringSession
@@ -47,6 +47,15 @@ from network_tools import lookup_message
 from file_transfer import file_transfers, link_argument
 from chat_logging import chat_log
 from speed_test import speed_tests
+
+
+def escape(value, quote=False):
+    """html.escape() chỉ nhận str; state/API có thể trả int, None hoặc list.
+
+    Bản gốc ném AttributeError và làm chết cả tin nhắn, nên ép về str trước.
+    """
+    return _html_escape("" if value is None else str(value), quote=quote)
+
 
 # Lưu trạng thái đàm thoại của user: user_id -> {"action": ..., "data": ...}
 user_sessions = {}
@@ -464,21 +473,22 @@ def format_weather_card(lang: str = None):
     lang = lang or state.config.get("LANGUAGE", "vi")
     w = state.weather_data or {}
     city = state.config.get("CITY", "Bac Ninh")
+    # Giá trị thời tiết đến từ API/wttr.in và tên thành phố do người dùng nhập;
+    # escape trước khi ghép vào HTML, nếu không "<" sẽ cắt cụt cả tin nhắn.
+    # API trả số (int) cho temp/humidity nên phải str() trước khi escape.
+    e = lambda value: escape(str(value))
+
     temp = w.get("temp") or state.weather_temp or ("N/A" if lang == "en" else "Chưa có")
     feels = w.get("feels_like") or state.weather_feels_like or temp
     desc = w.get("desc") or state.weather_desc or ("Clear" if lang == "en" else "Bình thường")
-    icon = w.get("icon") or (state.weather_short[:2] if state.weather_short else "🌤️")
+    icon = w.get("icon") or (str(state.weather_short)[:2] if state.weather_short else "🌤️")
     hum = w.get("humidity") or state.weather_humidity or "N/A"
     wind = w.get("wind") or state.weather_wind or "N/A"
     pressure = w.get("pressure") or "1013hPa"
     sunrise = w.get("sunrise") or "N/A"
     sunset = w.get("sunset") or "N/A"
-    short_str = escape(w.get("weather_short") or f"{icon} {temp}")
+    short_str = e(w.get("weather_short") or f"{icon} {temp}")
     source = "OpenWeatherMap API" if state.config.get("WEATHER_API") else ("wttr.in (Auto free multi-source)" if lang == "en" else "wttr.in (Tự động đa nguồn)")
-
-    # Giá trị thời tiết đến từ API/wttr.in và tên thành phố do người dùng nhập;
-    # escape trước khi ghép vào HTML, nếu không "<" sẽ cắt cụt cả tin nhắn.
-    e = lambda value: escape(str(value))
     title = get_text("weather_card_title", lang, city=e(city.upper()))
     cond = get_text("weather_condition", lang, icon=e(icon), desc=e(desc))
     t_line = get_text("weather_temp", lang, temp=e(temp), feels=e(feels))
@@ -504,9 +514,9 @@ def format_weather_card(lang: str = None):
         f"{tags_hdr}\n"
         f"• <code>{{weather}}</code>\n"
         f"• <code>{{weather_short}}</code> (e.g. <code>{short_str}</code>)\n"
-        f"• <code>{{temp}}</code> (<code>{escape(temp)}</code>) | <code>{{feels_like}}</code> (<code>{escape(feels)}</code>)\n"
-        f"• <code>{{humidity}}</code> (<code>{escape(hum)}</code>) | <code>{{wind}}</code> (<code>{escape(wind)}</code>)\n"
-        f"• <code>{{weather_desc}}</code> (<code>{escape(desc)}</code>) | <code>{{weather_icon}}</code> (<code>{escape(icon)}</code>)"
+        f"• <code>{{temp}}</code> (<code>{e(temp)}</code>) | <code>{{feels_like}}</code> (<code>{e(feels)}</code>)\n"
+        f"• <code>{{humidity}}</code> (<code>{e(hum)}</code>) | <code>{{wind}}</code> (<code>{e(wind)}</code>)\n"
+        f"• <code>{{weather_desc}}</code> (<code>{e(desc)}</code>) | <code>{{weather_icon}}</code> (<code>{e(icon)}</code>)"
     )
 
 def format_bio_preview_card(lang: str = None):
