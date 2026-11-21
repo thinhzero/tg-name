@@ -559,8 +559,21 @@ class ProfileEngine:
         except Exception as e:
             self.is_running = False
             state.is_running = False
-            print(f"[❌] Lỗi khởi động Profile Updater: {e}")
-            return False, f"Lỗi khởi động: {e}"
+            # Đã tạo task/client trước khi lỗi: dừng task và ngắt client, nếu không
+            # session bị giữ khóa và lần start sau luôn thất bại.
+            if self.updater_task:
+                self.updater_task.cancel()
+                self.updater_task = None
+            if self.user_client is not None:
+                try:
+                    if self.user_client.is_connected():
+                        await self.user_client.disconnect()
+                except Exception:
+                    pass
+                self.user_client = None
+            error = safe_error(e)
+            print(f"[❌] Lỗi khởi động Profile Updater: {error}")
+            return False, f"Lỗi khởi động: {error}"
 
     async def stop(self):
         """Dừng tiến trình cập nhật profile"""

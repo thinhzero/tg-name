@@ -363,6 +363,24 @@ class CompletionStartupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Đã cập nhật xong", client.send_message.call_args.args[1])
         self.assertFalse(self.notice.call_args.kwargs["legacy"])
 
+    async def test_failed_start_disconnects_the_client(self):
+        # Lỗi sau khi connect() từng bỏ mặc client: session bị khóa, start lần sau hỏng.
+        client = SimpleNamespace(
+            connect=AsyncMock(), disconnect=AsyncMock(), is_connected=Mock(return_value=True),
+            is_user_authorized=AsyncMock(return_value=True),
+            get_me=AsyncMock(side_effect=RuntimeError("boom")),
+        )
+        engine = self.profile.ProfileEngine()
+        self.helper.state.config["SESSION_STRING"] = "private-session"
+        with patch.object(self.profile, "StringSession", return_value=Mock()):
+            with patch.object(self.profile, "TelegramClient", return_value=client):
+                ok, message = await engine.start()
+        self.assertFalse(ok)
+        self.assertIn("boom", message)
+        client.disconnect.assert_awaited_once()
+        self.assertIsNone(engine.user_client)
+        self.assertIsNone(engine.updater_task)
+
     async def test_failed_userbot_authentication_does_not_notify(self):
         self.record(userbot=True)
         ok, client = await self.start_userbot(authorized=False)
