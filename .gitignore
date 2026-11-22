@@ -31,6 +31,10 @@ snapshots/
 # Logs
 *.log
 
+# Go: toolchain cục bộ và binary build ra
+.go/
+/tgname
+
 # Editor & OS files
 .DS_Store
 .idea/

@@ -1,0 +1,187 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestTextUnitsCountsEmojiAsTwo(t *testing.T) {
+	// Telegram đếm UTF-16: emoji 2 đơn vị. Đếm theo rune sẽ gửi tên quá dài và bị API từ chối.
+	if got := textUnits("🌤"); got != 2 {
+		t.Fatalf("textUnits(emoji) = %d, want 2", got)
+	}
+	if got := textUnits("abc"); got != 3 {
+		t.Fatalf("textUnits(abc) = %d, want 3", got)
+	}
+}
+
+func TestClipUnitsNeverSplitsSurrogatePair(t *testing.T) {
+	out := clipUnits(strings.Repeat("🌤", 40), 64)
+	if got := textUnits(out); got > 64 {
+		t.Fatalf("clipUnits returned %d units, want <= 64", got)
+	}
+	if out != strings.Repeat("🌤", 32) {
+		t.Fatalf("clipUnits kept %q", out)
+	}
+}
+
+func TestRenderKeepsBaseNameLiteral(t *testing.T) {
+	in := renderInput{
+		Template: "{base_name} | {gmt} | {random}",
+		BaseName: "HH {random}",
+		Random:   "rest",
+		City:     "Hanoi",
+		Lang:     "vi",
+		Now:      time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC),
+	}
+	first, last := renderProfileName(in)
+	if first != "HH {random}" {
+		t.Fatalf("first = %q, want literal base name", first)
+	}
+	if last != "| GMT +0 | rest" {
+		t.Fatalf("last = %q", last)
+	}
+}
+
+func TestParseAfkArgs(t *testing.T) {
+	cases := []struct {
+		arg    string
+		secs   int
+		reason string
+		fails  bool
+	}{
+		{"", 10, "", false},
+		{"30s đi ngủ", 30, "đi ngủ", false},
+		{"2m busy", 120, "busy", false},
+		{"1h", 3600, "", false},
+		{"45", 45, "", false},
+		{"đi ngủ", 10, "đi ngủ", false},
+		{"0s", 0, "", true},
+		{"25h", 0, "", true},
+		{"-5", 0, "", true},
+		{"1.5m", 0, "", true},
+	}
+	for _, c := range cases {
+		secs, reason, err := parseAfkArgs(c.arg)
+		if c.fails {
+			if err == nil {
+				t.Errorf("parseAfkArgs(%q) expected error", c.arg)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("parseAfkArgs(%q) error: %v", c.arg, err)
+			continue
+		}
+		if secs != c.secs || reason != c.reason {
+			t.Errorf("parseAfkArgs(%q) = (%d, %q), want (%d, %q)", c.arg, secs, reason, c.secs, c.reason)
+		}
+	}
+}
+
+func TestConfigSetKeepsCommentsAndIsAtomic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	if err := os.WriteFile(path, []byte("API_ID=\"123\"  # giữ chú thích\nCITY=\"a # b\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := loadConfig(dir)
+	if err := c.Set(map[string]string{"API_ID": "999", "CITY": "Hanoi"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "# giữ chú thích") {
+		t.Fatalf("trailing comment lost: %q", raw)
+	}
+	if c.Get("CITY") != "Hanoi" {
+		t.Fatalf("CITY = %q, want Hanoi", c.Get("CITY"))
+	}
+	// Không để lại file tạm.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".env-") {
+			t.Fatalf("temp file left behind: %s", e.Name())
+		}
+	}
+}
+
+func TestWeatherIconPicksStorm(t *testing.T) {
+	if got := weatherIcon("dông và sấm sét"); got != "⛈️" {
+		t.Fatalf("weatherIcon(storm) = %q", got)
+	}
+	if got := weatherIcon("mưa nhỏ"); got != "🌦️" {
+		t.Fatalf("weatherIcon(rain) = %q", got)
+	}
+}
+
+func TestTo24h(t *testing.T) {
+	for in, want := range map[string]string{
+		"06:00 PM": "18:00",
+		"12:00 AM": "00:00",
+		"bad":      "bad",
+	} {
+		if got := to24h(in); got != want {
+			t.Errorf("to24h(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestStripComment(t *testing.T) {
+	cases := map[string]string{
+		`"value" # note`: `"value" `,
+		`a#b`:            `a#b`,
+		`"a # b"`:        `"a # b"`,
+	}
+	for in, want := range cases {
+		if got := stripComment(in); got != want {
+			t.Errorf("stripComment(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Mọi lệnh trong regex phải có nhánh xử lý, nếu không gõ lệnh sẽ không phản hồi gì.
+func TestEveryCommandHasHandler(t *testing.T) {
+	src := readSelf(t, "commands.go")
+	names := reCommand.FindStringSubmatch("." + strings.Join(extractCases(src), "|"))
+	_ = names
+	body := src[strings.Index(src, "func (cc *commandContext) runCommand"):]
+	body = body[:strings.Index(body, "\nfunc ")]
+	for _, cmd := range extractCases(src) {
+		if !strings.Contains(body, `"`+cmd+`"`) {
+			t.Errorf("command %q in regex but no handler case", cmd)
+		}
+	}
+}
+
+func extractCases(src string) []string {
+	// Lấy danh sách lệnh từ chính regex đã compile: reCommand.String().
+	re := reCommand.String()
+	start := strings.Index(re, "(help|")
+	if start < 0 {
+		return nil
+	}
+	start += 1
+	end := strings.Index(re[start:], ")")
+	if end < 0 {
+		return nil
+	}
+	return strings.Split(re[start:start+end], "|")
+}
+
+func readSelf(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
