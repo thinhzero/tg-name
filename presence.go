@@ -57,13 +57,13 @@ func elapsed(seconds int) string {
 }
 
 type Presence struct {
-	mu         sync.Mutex
-	since      time.Time
-	active     bool
-	reason     string
-	cooldown   time.Duration
+	mu          sync.Mutex
+	since       time.Time
+	active      bool
+	reason      string
+	cooldown    time.Duration
 	deleteAfter int
-	replies    map[string]time.Time
+	replies     map[string]time.Time
 }
 
 func NewPresence() *Presence {

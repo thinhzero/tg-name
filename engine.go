@@ -156,7 +156,7 @@ func (e *Engine) run(ctx context.Context, client *telegram.Client) error {
 			logf("[✅] %s Đã cập nhật | Tên: %s | Bio: %s", now.Format("15:04"), name, bio)
 		}
 
-		sleep := time.Duration(60-time.Now().Second())*time.Second
+		sleep := time.Duration(60-time.Now().Second()) * time.Second
 		if sleep < time.Second {
 			sleep = time.Second
 		}

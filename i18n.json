@@ -1,0 +1,842 @@
+{
+ "languages": {
+  "en": "English 🇬🇧",
+  "vi": "Tiếng Việt 🇻🇳"
+ },
+ "months": {
+  "en": [
+   "January",
+   "February",
+   "March",
+   "April",
+   "May",
+   "June",
+   "July",
+   "August",
+   "September",
+   "October",
+   "November",
+   "December"
+  ],
+  "vi": [
+   "Tháng 1",
+   "Tháng 2",
+   "Tháng 3",
+   "Tháng 4",
+   "Tháng 5",
+   "Tháng 6",
+   "Tháng 7",
+   "Tháng 8",
+   "Tháng 9",
+   "Tháng 10",
+   "Tháng 11",
+   "Tháng 12"
+  ]
+ },
+ "texts": {
+  "afk_disabled": {
+   "en": "🟢 AFK disabled.",
+   "vi": "🟢 Đã tắt AFK."
+  },
+  "afk_enabled": {
+   "en": "😴 <b>AFK</b>\nReason: {reason}\nAutomatic replies delete after {delete_after}s.\nUse <code>.on</code> or <code>/on</code> to return.",
+   "vi": "😴 <b>AFK</b>\nLý do: {reason}\nTin tự trả lời xóa sau {delete_after}s.\nDùng <code>.on</code> hoặc <code>/on</code> để tắt."
+  },
+  "afk_login_required": {
+   "en": "⚠️ Log in and start the Userbot before enabling AFK.",
+   "vi": "⚠️ Cần đăng nhập và chạy Userbot trước khi bật AFK."
+  },
+  "afk_no_reason": {
+   "en": "Not specified",
+   "vi": "Không có"
+  },
+  "afk_reply": {
+   "en": "😴 <b>{name} is AFK</b>\nTime: {duration}\nReason: {reason}",
+   "vi": "😴 <b>{name} đang AFK</b>\nThời gian: {duration}\nLý do: {reason}"
+  },
+  "afk_usage": {
+   "en": "⚠️ Use <code>.afk [time] [reason]</code> or <code>/afk [time] [reason]</code>. Example: <code>.afk 30s sleeping</code>. Default: 10s; accepts seconds or s/m/h, from 1s to 24h.",
+   "vi": "⚠️ Dùng <code>.afk [thời gian] [lý do]</code> hoặc <code>/afk [thời gian] [lý do]</code>. Ví dụ: <code>.afk 30s đi ngủ</code>. Mặc định 10s; nhận số giây hoặc s/m/h, từ 1s đến 24h."
+  },
+  "autostart_failed": {
+   "en": "❌ Could not enable autostart: {error}",
+   "vi": "❌ Không bật được tự chạy: {error}"
+  },
+  "autostart_note_cron": {
+   "en": "Added an @reboot line to your crontab.",
+   "vi": "Đã thêm dòng @reboot vào crontab của bạn."
+  },
+  "autostart_note_systemd": {
+   "en": "Uses a systemd user unit. Linger was enabled so it also runs before login.",
+   "vi": "Dùng systemd user unit. Đã thử bật linger để chạy cả khi chưa đăng nhập."
+  },
+  "autostart_note_termux": {
+   "en": "Created ~/.termux/boot/start-tg-name.sh. Install the Termux:Boot app (F-Droid) and open it once.",
+   "vi": "Đã tạo ~/.termux/boot/start-tg-name.sh. Cần cài app Termux:Boot (F-Droid) và mở nó một lần."
+  },
+  "autostart_off": {
+   "en": "⏹️ Autostart disabled.",
+   "vi": "⏹️ Đã tắt tự chạy cùng hệ điều hành."
+  },
+  "autostart_on": {
+   "en": "✅ Autostart enabled ({backend}). The bot comes back after a reboot or a crash.\n\n{note}",
+   "vi": "✅ Đã bật tự chạy cùng hệ điều hành ({backend}). Bot sẽ tự lên lại sau khi reboot hoặc bị văng.\n\n{note}"
+  },
+  "autostart_unsupported": {
+   "en": "No systemd, Termux:Boot or crontab found on this machine.",
+   "vi": "Máy không có systemd, Termux:Boot hay crontab nên chưa bật được."
+  },
+  "bio_actual_label": {
+   "en": "• <b>Actual display on Profile:</b>",
+   "vi": "• <b>Bio hiển thị thực tế trên Profile:</b>"
+  },
+  "bio_invalid": {
+   "en": "🔴 EXCEEDS 70 CHARS LIMIT",
+   "vi": "🔴 VƯỢT GIỚI HẠN 70 KÝ TỰ"
+  },
+  "bio_length_label": {
+   "en": "📊 <b>Length:</b> <code>{len}/70 chars</code> ({status})",
+   "vi": "📊 <b>Độ dài:</b> <code>{len}/70 ký tự</code> ({status})"
+  },
+  "bio_preview_title": {
+   "en": "📝 <b>TELEGRAM BIO PREVIEW & ANALYSIS</b>",
+   "vi": "📝 <b>XEM TRƯỚC TIỂU SỬ TELEGRAM (BIO PREVIEW)</b>"
+  },
+  "bio_scenario_music": {
+   "en": "🎧 <b>1. When actively playing music (Spotify / Apple Music):</b>",
+   "vi": "🎧 <b>1. Khi đang phát nhạc (Spotify / Apple Music):</b>"
+  },
+  "bio_scenario_no_music": {
+   "en": "🌤️ <b>2. When no music is playing (fallback to weather):</b>",
+   "vi": "🌤️ <b>2. Khi không nghe nhạc (hiển thị thời tiết):</b>"
+  },
+  "bio_scenarios_title": {
+   "en": "🎭 <b>DISPLAY SCENARIOS FOR THIS TEMPLATE:</b>",
+   "vi": "🎭 <b>CÁC KỊCH BẢN HIỂN THỊ CỦA MẪU NÀY:</b>"
+  },
+  "bio_template_label": {
+   "en": "• <b>Configured BIO_FORMAT template:</b>",
+   "vi": "• <b>Mẫu BIO_FORMAT đang cấu hình:</b>"
+  },
+  "bio_tip": {
+   "en": "💡 <i>Tip: Use <code>/bioformat &lt;template&gt;</code> to update your Bio format instantly!</i>",
+   "vi": "💡 <i>Gợi ý: Dùng lệnh <code>/bioformat &lt;mẫu&gt;</code> để đổi ngay định dạng Bio!</i>"
+  },
+  "bio_valid": {
+   "en": "🟢 Valid",
+   "vi": "🟢 Hợp lệ"
+  },
+  "btn_autostart": {
+   "en": "🚀 Start with the OS",
+   "vi": "🚀 Chạy cùng hệ điều hành"
+  },
+  "btn_back": {
+   "en": "⬅️ Back",
+   "vi": "⬅️ Quay lại"
+  },
+  "btn_back_main": {
+   "en": "⬅️ Back to Main Menu",
+   "vi": "⬅️ Quay lại Menu chính"
+  },
+  "btn_cancel": {
+   "en": "❌ Cancel Action",
+   "vi": "❌ Hủy bỏ thao tác"
+  },
+  "btn_change_account": {
+   "en": "🔑 Change Telegram Account",
+   "vi": "🔑 Đổi tài khoản Telegram"
+  },
+  "btn_check_updates": {
+   "en": "🔎 Check for updates",
+   "vi": "🔎 Kiểm tra cập nhật"
+  },
+  "btn_custom_bio_fmt": {
+   "en": "📝 Custom BIO_FORMAT",
+   "vi": "📝 Tự nhập BIO_FORMAT"
+  },
+  "btn_custom_name_fmt": {
+   "en": "✏️ Custom NAME_FORMAT",
+   "vi": "✏️ Tự nhập NAME_FORMAT"
+  },
+  "btn_help": {
+   "en": "ℹ️ Help & Guide",
+   "vi": "ℹ️ Trợ giúp"
+  },
+  "btn_language": {
+   "en": "🌐 Language / Ngôn ngữ",
+   "vi": "🌐 Ngôn ngữ / Language"
+  },
+  "btn_login_account": {
+   "en": "🔑 Login Telegram",
+   "vi": "🔑 Đăng nhập Telegram"
+  },
+  "btn_pause": {
+   "en": "⏸️ Pause",
+   "vi": "⏸️ Tạm dừng"
+  },
+  "btn_preview_bio": {
+   "en": "📝 Preview Bio",
+   "vi": "📝 Xem trước Bio"
+  },
+  "btn_preview_bio_detail": {
+   "en": "📝 Detailed Bio Preview",
+   "vi": "📝 Xem trước Bio chi tiết"
+  },
+  "btn_preview_profile": {
+   "en": "👁️ Preview Profile",
+   "vi": "👁️ Xem trước Profile"
+  },
+  "btn_reset_fmt": {
+   "en": "🔄 Reset to Defaults",
+   "vi": "🔄 Khôi phục mặc định"
+  },
+  "btn_resume": {
+   "en": "▶️ Resume",
+   "vi": "▶️ Tiếp tục"
+  },
+  "btn_set_api_creds": {
+   "en": "🆔 API ID & Hash Config",
+   "vi": "🆔 Cấu hình API ID & Hash"
+  },
+  "btn_set_city": {
+   "en": "📍 Change City",
+   "vi": "📍 Đổi Thành phố"
+  },
+  "btn_set_format": {
+   "en": "🎨 Display Formats",
+   "vi": "🎨 Mẫu hiển thị (Format)"
+  },
+  "btn_set_name": {
+   "en": "✏️ First name · BASE_NAME",
+   "vi": "✏️ Tên · BASE_NAME"
+  },
+  "btn_set_timezone": {
+   "en": "🕒 Change Timezone",
+   "vi": "🕒 Đổi Múi giờ"
+  },
+  "btn_set_weather": {
+   "en": "⛅ Weather Settings",
+   "vi": "⛅ Cấu hình Thời tiết"
+  },
+  "btn_settings": {
+   "en": "⚙️ Settings & Setup",
+   "vi": "⚙️ Cài đặt & Cấu hình"
+  },
+  "btn_start_updater": {
+   "en": "▶️ Start Updater",
+   "vi": "▶️ Chạy Updater"
+  },
+  "btn_status": {
+   "en": "📊 Refresh Status",
+   "vi": "📊 Làm mới trạng thái"
+  },
+  "btn_stop_updater": {
+   "en": "⏹️ Stop Updater",
+   "vi": "⏹️ Dừng Updater"
+  },
+  "btn_update_now": {
+   "en": "🔄 Update Now",
+   "vi": "🔄 Cập nhật ngay"
+  },
+  "btn_weather_card": {
+   "en": "🌤️ Weather Details",
+   "vi": "🌤️ Thời tiết chi tiết"
+  },
+  "choose_language": {
+   "en": "🌐 <b>SELECT DISPLAY LANGUAGE (CHỌN NGÔN NGỮ)</b>\n\nPlease select your preferred language:",
+   "vi": "🌐 <b>CHỌN NGÔN NGỮ HIỂN THỊ (SELECT LANGUAGE)</b>\n\nVui lòng chọn ngôn ngữ bạn muốn sử dụng:"
+  },
+  "dashboard_title": {
+   "en": "🤖 <b>TELEGRAM PROFILE UPDATER DASHBOARD</b>",
+   "vi": "🤖 <b>BẢNG ĐIỀU KHIỂN TELEGRAM PROFILE UPDATER</b>"
+  },
+  "field_account": {
+   "en": "• <b>Userbot Account:</b>",
+   "vi": "• <b>Tài khoản Userbot:</b>"
+  },
+  "field_base_name": {
+   "en": "• <b>Fixed Name (BASE_NAME):</b>",
+   "vi": "• <b>Tên cố định (BASE_NAME):</b>"
+  },
+  "field_city": {
+   "en": "• <b>City:</b>",
+   "vi": "• <b>Thành phố:</b>"
+  },
+  "field_current_bio": {
+   "en": "• <b>Current Bio:</b>",
+   "vi": "• <b>Bio hiện tại:</b>"
+  },
+  "field_current_name": {
+   "en": "• <b>Current Display Name:</b>",
+   "vi": "• <b>Tên hiển thị hiện tại:</b>"
+  },
+  "field_language": {
+   "en": "• <b>Language:</b>",
+   "vi": "• <b>Ngôn ngữ:</b>"
+  },
+  "field_last_error": {
+   "en": "• <b>Last Error:</b>",
+   "vi": "• <b>Lỗi gần nhất:</b>"
+  },
+  "field_last_update": {
+   "en": "• <b>Last Update:</b>",
+   "vi": "• <b>Lần cập nhật cuối:</b>"
+  },
+  "field_music": {
+   "en": "• <b>Now Playing (Last.fm):</b>",
+   "vi": "• <b>Đang nghe (Last.fm):</b>"
+  },
+  "field_status": {
+   "en": "• <b>Status:</b>",
+   "vi": "• <b>Tình trạng:</b>"
+  },
+  "field_timezone": {
+   "en": "• <b>Timezone:</b>",
+   "vi": "• <b>Múi giờ:</b>"
+  },
+  "field_total_updates": {
+   "en": "Total",
+   "vi": "Tổng"
+  },
+  "field_weather": {
+   "en": "• <b>Weather:</b>",
+   "vi": "• <b>Thời tiết:</b>"
+  },
+  "has_session": {
+   "en": "✔ SESSION_STRING configured",
+   "vi": "✔ Đã có SESSION_STRING"
+  },
+  "lang_switched": {
+   "en": "✔ Language successfully switched to: <b>English 🇬🇧</b>",
+   "vi": "✔ Đã chuyển ngôn ngữ sang: <b>Tiếng Việt 🇻🇳</b>"
+  },
+  "log_afk_required": {
+   "en": "AFK and the original message link are required. Use the last button/.unloghere to disable all logging.",
+   "vi": "AFK và link tin nhắn gốc là bắt buộc. Có thể tắt toàn bộ log bằng nút cuối/.unloghere."
+  },
+  "log_configured": {
+   "en": "🧾 Logging at <code>{target}</code>: {status}\nTypes: <code>{kinds}</code>\nUse ✅/❌ on the Helper Bot panel.",
+   "vi": "🧾 Log tại <code>{target}</code>: {status}\nLoại: <code>{kinds}</code>\nChỉnh ✅/❌ trên bảng qua Helper Bot."
+  },
+  "log_denied": {
+   "en": "Only the Userbot owner or ADMIN_ID can change logging.",
+   "vi": "Chỉ chủ Userbot hoặc ADMIN_ID được đổi cấu hình log."
+  },
+  "log_disable": {
+   "en": "⏹ Disable all logging",
+   "vi": "⏹ Tắt toàn bộ log"
+  },
+  "log_enable": {
+   "en": "▶️ Enable logging here",
+   "vi": "▶️ Bật log tại đích này"
+  },
+  "log_event_afk": {
+   "en": "😴 <b>AFK · Message while away</b>",
+   "vi": "😴 <b>AFK · Tin nhắn khi vắng mặt</b>"
+  },
+  "log_event_command": {
+   "en": "💻 <b>Command used</b>",
+   "vi": "💻 <b>Lệnh đã dùng</b>"
+  },
+  "log_event_error": {
+   "en": "❌ <b>Error</b>",
+   "vi": "❌ <b>Lỗi</b>"
+  },
+  "log_event_profile": {
+   "en": "👤 <b>Profile updated</b>",
+   "vi": "👤 <b>Đã cập nhật tên/bio</b>"
+  },
+  "log_event_update": {
+   "en": "🔄 <b>Code update</b>",
+   "vi": "🔄 <b>Cập nhật code</b>"
+  },
+  "log_expired": {
+   "en": "Stale or mismatched settings. Use .logconfig to open a fresh panel.",
+   "vi": "Bảng cũ/sai chat. Gửi .logconfig để mở bảng mới."
+  },
+  "log_no_controls": {
+   "en": "Panel unavailable: configure a Helper Bot (BOT_TOKEN) and /setinline in BotFather, or allow the bot to post/the admin to Start it for fallback. .logconfig and .unloghere still work.",
+   "vi": "Chưa gửi được bảng: cần Helper Bot (BOT_TOKEN), /setinline trong BotFather; hoặc quyền gửi của bot/admin đã nhấn Start để dùng dự phòng. Vẫn chỉnh được bằng .logconfig và .unloghere."
+  },
+  "log_not_here": {
+   "en": "ℹ️ This chat is not the current log destination; nothing changed.",
+   "vi": "ℹ️ Chat này không phải đích log hiện tại; không thay đổi cấu hình."
+  },
+  "log_original": {
+   "en": "Open original message",
+   "vi": "Mở tin nhắn gốc"
+  },
+  "log_panel": {
+   "en": "🧾 <b>LOG SETTINGS</b>\nDestination: <code>{target}</code> · {status}\n\nTap ✅/❌ to toggle log types and AFK details.\n🔒 AFK + original message link cannot be disabled individually. Message bodies are not copied.\n\nLast delivery error: {error}\nLogs dropped due to a full queue: {dropped}",
+   "vi": "🧾 <b>CẤU HÌNH LOG</b>\nĐích: <code>{target}</code> · {status}\n\nBấm ✅/❌ để bật/tắt từng loại log và chi tiết AFK.\n🔒 AFK + link tin gốc không thể tắt riêng. Không sao chép nội dung tin nhắn.\n\nLỗi gửi gần nhất: {error}\nSố log bỏ qua do hàng đợi đầy: {dropped}"
+  },
+  "log_panel_refresh": {
+   "en": "Settings were saved, but the panel could not be edited. Use .logconfig to show the new state.",
+   "vi": "Đã lưu cấu hình nhưng chưa sửa được bảng. Gửi .logconfig để mở lại đúng trạng thái mới."
+  },
+  "log_private_note": {
+   "en": "One-to-one links require the account holding this message; tg://openmessage support depends on the client, not a public link.",
+   "vi": "Link chat 1–1 chỉ dành cho tài khoản có tin này; tg://openmessage tùy ứng dụng hỗ trợ, không phải link công khai."
+  },
+  "log_save_failed": {
+   "en": "❌ Could not save log settings. Check .env write permissions and message permissions, then retry.",
+   "vi": "❌ Chưa lưu được cấu hình log. Kiểm tra quyền ghi .env hoặc quyền gửi tin rồi thử lại."
+  },
+  "log_usage": {
+   "en": "Use .loghere to select a destination, .unloghere to disable it there, or .logconfig [afk,error,update,profile,command] to open/configure settings. AFK is always included.",
+   "vi": "Dùng .loghere để chọn đích; .unloghere để tắt tại đó; .logconfig [afk,error,update,profile,command] để mở/chỉnh bảng. AFK luôn được thêm."
+  },
+  "lookup_failed": {
+   "en": "❌ Lookup failed. The service may be unavailable, the domain unsupported, or the connection interrupted; try again later.",
+   "vi": "❌ Chưa tra được. Dịch vụ có thể đang lỗi, không hỗ trợ tên miền này hoặc mạng bị gián đoạn; thử lại sau."
+  },
+  "lookup_missing": {
+   "en": "⚠️ No public data was found for this address/domain.",
+   "vi": "⚠️ Không tìm thấy dữ liệu công khai cho địa chỉ/tên miền này."
+  },
+  "lookup_rate_limited": {
+   "en": "⏳ The lookup service is rate-limiting requests. Wait before retrying.",
+   "vi": "⏳ Dịch vụ đang giới hạn lượt tra cứu. Hãy đợi rồi thử lại."
+  },
+  "lookup_whois_result": {
+   "en": "🔎 <b>Domain {domain}</b>\n🏢 Registrar: {registrar}\n📅 Registered: {registered}\n⌛ Expires: {expires}\n🔄 Changed: {changed}\n📋 Status: {status}\n🌐 Nameservers: {ns}\n\n<i>Source: RDAP via rdap.org · Personal contact details are omitted.</i>",
+   "vi": "🔎 <b>Tên miền {domain}</b>\n🏢 Nhà đăng ký: {registrar}\n📅 Đăng ký: {registered}\n⌛ Hết hạn: {expires}\n🔄 Thay đổi: {changed}\n📋 Trạng thái: {status}\n🌐 Nameserver: {ns}\n\n<i>Nguồn: RDAP qua rdap.org · Không hiện thông tin liên hệ cá nhân.</i>"
+  },
+  "lookup_whois_usage": {
+   "en": "🔎 Use <code>.whois example.com</code> or <code>/whois example.com</code>. Enter a domain, not a URL, path or port.",
+   "vi": "🔎 Dùng <code>.whois example.com</code> hoặc <code>/whois example.com</code>. Chỉ nhập tên miền, không nhập URL/đường dẫn/port."
+  },
+  "lookup_working": {
+   "en": "🔎 Looking up...",
+   "vi": "🔎 Đang tra cứu..."
+  },
+  "no_info": {
+   "en": "No info available",
+   "vi": "Chưa có thông tin"
+  },
+  "no_session": {
+   "en": "✘ Not logged in",
+   "vi": "✘ Chưa đăng nhập"
+  },
+  "not_logged_in": {
+   "en": "<i>Not logged in</i>",
+   "vi": "<i>Chưa đăng nhập</i>"
+  },
+  "not_updated": {
+   "en": "Not updated yet",
+   "vi": "Chưa cập nhật"
+  },
+  "ping_failed": {
+   "en": "Host ping failed or timed out.",
+   "vi": "Không ping được host hoặc đã hết thời gian chờ."
+  },
+  "ping_missing": {
+   "en": "ping is not installed. Termux: pkg install iputils.",
+   "vi": "Chưa có lệnh ping. Termux: pkg install iputils."
+  },
+  "ping_result": {
+   "en": "🏓 <b>Pong!</b>\nTelegram latency: <code>{latency} ms</code>\nUptime: <code>{uptime}</code>",
+   "vi": "🏓 <b>Pong!</b>\nĐộ trễ Telegram: <code>{latency} ms</code>\nUptime: <code>{uptime}</code>"
+  },
+  "ping_usage": {
+   "en": "🏓 Use <code>.ping</code> or <code>.ping example.com</code> (Helper Bot: <code>/ping</code>). Enter a hostname/IP, not a URL or flags.",
+   "vi": "🏓 Dùng <code>.ping</code> hoặc <code>.ping example.com</code> (Helper Bot: <code>/ping</code>). Chỉ nhập hostname/IP, không phải URL hay tùy chọn."
+  },
+  "profile_name_hint": {
+   "en": "First name = fixed BASE_NAME; last name = NAME_FORMAT suffix (time, GMT, random…). Each field supports up to 64 characters.",
+   "vi": "Tên = BASE_NAME cố định; Họ = hậu tố của NAME_FORMAT (giờ, GMT, random…). Mỗi ô tối đa 64 ký tự."
+  },
+  "random_add_usage": {
+   "en": "🎲 Use <code>.updaterandom eat29</code> (Helper Bot: <code>/updaterandom eat29</code>). Multiple lines are supported, one entry per line.",
+   "vi": "🎲 Thêm bằng <code>.updaterandom eat29</code> (Helper Bot: <code>/updaterandom eat29</code>). Có thể gửi nhiều dòng, mỗi dòng một mục."
+  },
+  "random_added": {
+   "en": "✅ <b>Added {count} entries to name.txt.</b> UID — Text:",
+   "vi": "✅ <b>Đã thêm {count} mục vào name.txt.</b> UID — Nội dung:"
+  },
+  "random_duplicate": {
+   "en": "ℹ️ These entries already exist in name.txt; duplicates were skipped. Use <code>.lsrandom</code> or <code>/lsrandom</code> to see their UIDs.",
+   "vi": "ℹ️ Các mục này đã có trong name.txt; không thêm trùng. Dùng <code>.lsrandom</code> hoặc <code>/lsrandom</code> để xem UID."
+  },
+  "random_empty": {
+   "en": "📭 name.txt is empty. Add entries using <code>.updaterandom &lt;text&gt;</code> or <code>/updaterandom &lt;text&gt;</code>.",
+   "vi": "📭 name.txt đang trống. Thêm bằng <code>.updaterandom &lt;nội dung&gt;</code> hoặc <code>/updaterandom &lt;nội dung&gt;</code>."
+  },
+  "random_file_error": {
+   "en": "❌ Could not read/write name.txt: <code>{details}</code>",
+   "vi": "❌ Không thể đọc/ghi name.txt: <code>{details}</code>"
+  },
+  "random_list": {
+   "en": "🎲 <b>Random entries ({count})</b>\nUID — Text:",
+   "vi": "🎲 <b>Danh sách random ({count} mục)</b>\nUID — Nội dung:"
+  },
+  "random_not_found": {
+   "en": "⚠️ UID <code>{uid}</code> was not found. Use <code>.lsrandom</code> or <code>/lsrandom</code> to check the list.",
+   "vi": "⚠️ Không tìm thấy UID <code>{uid}</code>. Dùng <code>.lsrandom</code> hoặc <code>/lsrandom</code> để xem lại."
+  },
+  "random_remove_usage": {
+   "en": "🗑 Use <code>.rmrandom &lt;uid&gt;</code> (Helper Bot: <code>/rmrandom &lt;uid&gt;</code>). Get the UID with <code>.lsrandom</code> or <code>/lsrandom</code>.",
+   "vi": "🗑 Dùng <code>.rmrandom &lt;uid&gt;</code> (Helper Bot: <code>/rmrandom &lt;uid&gt;</code>). Lấy UID bằng <code>.lsrandom</code> hoặc <code>/lsrandom</code>."
+  },
+  "random_removed": {
+   "en": "🗑 <b>Removed random entry:</b>",
+   "vi": "🗑 <b>Đã xóa mục random:</b>"
+  },
+  "self_update_busy": {
+   "en": "⏳ An update or restart is already in progress. Please wait.",
+   "vi": "⏳ Bot đang cập nhật hoặc chuẩn bị khởi động lại. Vui lòng chờ."
+  },
+  "self_update_cancelled": {
+   "en": "✅ Update declined. Code is unchanged; no snapshot, dependency installation or restart.",
+   "vi": "✅ Đã chọn không cập nhật. Giữ nguyên code; không tạo snapshot, cài thư viện hay restart."
+  },
+  "self_update_changed": {
+   "en": "⚠️ Local HEAD changed while downloading the update. Update cancelled; please try again.",
+   "vi": "⚠️ HEAD cục bộ đã thay đổi trong lúc tải bản mới. Đã hủy cập nhật; hãy thử lại."
+  },
+  "self_update_checking": {
+   "en": "🔎 <b>Checking GitHub for bot updates...</b>",
+   "vi": "🔎 <b>Đang kiểm tra bản bot mới trên GitHub...</b>"
+  },
+  "self_update_command_failed": {
+   "en": "❌ Update failed; the bot will not restart.\n<code>{details}</code>",
+   "vi": "❌ Cập nhật không thành công; không khởi động lại bot.\n<code>{details}</code>"
+  },
+  "self_update_compare_diverged": {
+   "en": "⚠️ GitHub has <b>{ahead}</b> commits missing locally; this checkout has <b>{local}</b> local-only commits. Code is unchanged. Resolve the test branch/local commits before a fast-forward update.",
+   "vi": "⚠️ GitHub có <b>{ahead}</b> commit chưa có ở máy này; máy này có <b>{local}</b> commit riêng. Chưa đổi code. Không cập nhật fast-forward được; hãy xử lý nhánh test/commit riêng thủ công."
+  },
+  "self_update_completed": {
+   "en": "✅ <b>Update completed!</b> The bot restarted and reconnected to Telegram successfully.\n<code>{old}</code> → <code>{new}</code>\n📸 Snapshot: <code>{snapshot}</code>",
+   "vi": "✅ <b>Đã cập nhật xong!</b> Bot đã khởi động lại và kết nối Telegram thành công.\n<code>{old}</code> → <code>{new}</code>\n📸 Snapshot: <code>{snapshot}</code>"
+  },
+  "self_update_confirmation_required": {
+   "en": "⚠️ Check and explicitly confirm Yes before updating.",
+   "vi": "⚠️ Cần kiểm tra và xác nhận Có trước khi cập nhật."
+  },
+  "self_update_dependencies": {
+   "en": "📦 <b>Installing dependencies from the new requirements.txt...</b>",
+   "vi": "📦 <b>Đang cài thư viện từ requirements.txt mới...</b>"
+  },
+  "self_update_dirty": {
+   "en": "⚠️ Source files have uncommitted local changes. Update cancelled to avoid overwriting them; save and resolve those changes first.",
+   "vi": "⚠️ Mã nguồn có thay đổi cục bộ chưa commit. Đã hủy cập nhật để không ghi đè; hãy lưu và xử lý các thay đổi đó trước."
+  },
+  "self_update_diverged": {
+   "en": "⚠️ Local Git history differs from GitHub main. A fast-forward update is not possible; resolve local commits manually.",
+   "vi": "⚠️ Lịch sử Git cục bộ khác nhánh main trên GitHub. Không thể cập nhật fast-forward; hãy xử lý các commit riêng thủ công."
+  },
+  "self_update_downloading": {
+   "en": "📥 <b>Update found! Cloning thinhzero/tg-name (main)...</b>",
+   "vi": "📥 <b>Có bản mới! Đang clone thinhzero/tg-name (main)...</b>"
+  },
+  "self_update_expired": {
+   "en": "⚠️ Confirmation expired, was already used or belongs to another run. Check again with /updatecheck (Userbot: .updatecheck).",
+   "vi": "⚠️ Xác nhận đã hết hạn, đã dùng hoặc thuộc lần chạy khác. Gửi /updatecheck (Userbot: .updatecheck) để kiểm tra lại."
+  },
+  "self_update_git_ownership": {
+   "en": "⚠️ Git rejected the directory's ownership (dubious ownership): <code>{directory}</code>. No re-clone needed. If you trust this directory, open a terminal there and run <code>git config --global --add safe.directory &quot;$(pwd -P)&quot;</code>, then retry. The bot does not bypass Git's security checks.",
+   "vi": "⚠️ Git chặn thư mục do quyền sở hữu (dubious ownership): <code>{directory}</code>. Không cần clone lại. Nếu tin cậy thư mục này, mở terminal tại đó và chạy <code>git config --global --add safe.directory &quot;$(pwd -P)&quot;</code>, rồi thử lại. Bot không tự bỏ kiểm tra bảo mật của Git."
+  },
+  "self_update_invalid_source": {
+   "en": "❌ The new Python source is invalid. Running source files were not changed.\n<code>{details}</code>",
+   "vi": "❌ Mã Python mới không hợp lệ. Chưa thay mã nguồn đang chạy.\n<code>{details}</code>"
+  },
+  "self_update_latest": {
+   "en": "✅ <b>The bot is already up to date.</b> Commit: <code>{commit}</code>",
+   "vi": "✅ <b>Bot đã ở bản mới nhất.</b> Commit: <code>{commit}</code>"
+  },
+  "self_update_missing_git": {
+   "en": "❌ Git is not installed. Install <code>git</code> on the bot host and try again.",
+   "vi": "❌ Chưa cài Git. Hãy cài <code>git</code> trên máy chạy bot rồi thử lại."
+  },
+  "self_update_not_git": {
+   "en": "❌ Git could not find the bot's .git metadata at <code>{directory}</code>. No files changed. Run <code>git rev-parse --show-toplevel</code> in this directory; do not delete .env/session files or re-clone yet.",
+   "vi": "❌ Git không tìm thấy metadata .git của bot tại <code>{directory}</code>. Chưa thay file nào. Kiểm tra bằng <code>git rev-parse --show-toplevel</code> ngay trong thư mục này; không xóa .env/session hay clone lại vội."
+  },
+  "self_update_offer": {
+   "en": "🔎 <b>GitHub is {count} commits ahead.</b>\n<code>{old}</code> → <code>{new}</code>\n\nNo clone, dependency installation or code change yet. Choose <b>Yes</b> to snapshot the code (excluding .env/tokens/API credentials/sessions), apply this commit and restart. Choose <b>No</b> to keep the current code.\nConfirmation expires in 5 minutes.",
+   "vi": "🔎 <b>Có {count} commit mới hơn trên GitHub.</b>\n<code>{old}</code> → <code>{new}</code>\n\nChưa clone, cài thư viện hay thay code. Chọn <b>Có</b> để tạo snapshot code (không chứa .env/token/API/session), cập nhật đúng commit này rồi restart. Chọn <b>Không</b> để giữ nguyên.\nXác nhận có hiệu lực 5 phút."
+  },
+  "self_update_restarting": {
+   "en": "✅ <b>Source applied:</b> <code>{old}</code> → <code>{new}</code>\n📸 Snapshot: <code>{snapshot}</code>\n🔄 Restarting; completion will be reported after reconnecting to Telegram...",
+   "vi": "✅ <b>Đã áp dụng mã nguồn:</b> <code>{old}</code> → <code>{new}</code>\n📸 Snapshot: <code>{snapshot}</code>\n🔄 Đang khởi động lại; bot sẽ báo hoàn tất sau khi kết nối Telegram..."
+  },
+  "self_update_snapshot": {
+   "en": "📸 <b>Snapshotting current source, excluding configuration credentials and sessions...</b>",
+   "vi": "📸 <b>Đang tạo snapshot code hiện tại, loại bỏ cấu hình/khóa/phiên đăng nhập...</b>"
+  },
+  "self_update_snapshot_failed": {
+   "en": "❌ Snapshot failed ({details}); stopped before installing dependencies or changing code.",
+   "vi": "❌ Không tạo được snapshot ({details}); đã dừng trước khi cài thư viện/thay code."
+  },
+  "self_update_text_confirm": {
+   "en": "\n\nConfirm: <code>.updateconfirm {token}</code>\nDecline: <code>.updatecancel {token}</code>",
+   "vi": "\n\nXác nhận: <code>.updateconfirm {token}</code>\nBỏ qua: <code>.updatecancel {token}</code>"
+  },
+  "self_update_timeout": {
+   "en": "❌ Download/installation timed out. New source was not applied; check the network and try again.",
+   "vi": "❌ Tải/cài đặt quá thời gian chờ. Chưa áp dụng mã nguồn mới; hãy kiểm tra mạng và thử lại."
+  },
+  "self_update_unsafe_file": {
+   "en": "❌ The update contains a protected configuration/personal data file: <code>{filename}</code>. Update cancelled.",
+   "vi": "❌ Bản mới chứa file cấu hình/dữ liệu cá nhân cần bảo vệ: <code>{filename}</code>. Đã hủy cập nhật."
+  },
+  "self_update_validating": {
+   "en": "🔎 <b>Validating the new source code...</b>",
+   "vi": "🔎 <b>Đang kiểm tra mã nguồn mới...</b>"
+  },
+  "self_update_wrong_directory": {
+   "en": "⚠️ The bot is running from <code>{directory}</code>, but Git reports <code>{root}</code> as its root. Stopped to avoid updating a parent repository. Check the bot's launch path; .env/session files and source are unchanged.",
+   "vi": "⚠️ Bot đang chạy từ <code>{directory}</code>, nhưng Git nhận thư mục gốc là <code>{root}</code>. Đã dừng để không cập nhật nhầm repo cha. Kiểm tra đường dẫn chạy bot; chưa thay .env/session hay mã nguồn."
+  },
+  "settings_prompt": {
+   "en": "<i>Tap an option below to configure:</i>",
+   "vi": "<i>Bấm vào một mục bên dưới để cấu hình:</i>"
+  },
+  "settings_title": {
+   "en": "⚙️ <b>SYSTEM CONFIGURATION & SETTINGS</b>",
+   "vi": "⚙️ <b>CÀI ĐẶT & CẤU HÌNH HỆ THỐNG</b>"
+  },
+  "shell_busy": {
+   "en": "⏳ A shell command is already running. Wait for it to finish.",
+   "vi": "⏳ Đang có một lệnh shell chạy. Chờ lệnh đó hoàn tất rồi thử lại."
+  },
+  "shell_empty_output": {
+   "en": "(no output)",
+   "vi": "(không có output)"
+  },
+  "shell_failed": {
+   "en": "❌ Could not run the shell command. Check the bot's permissions/working directory.",
+   "vi": "❌ Không chạy được lệnh shell. Kiểm tra quyền/thư mục chạy bot."
+  },
+  "shell_linux_only": {
+   "en": "⚠️ /shell is only available on Linux/Termux.",
+   "vi": "⚠️ /shell chỉ hoạt động trên Linux/Termux."
+  },
+  "shell_missing_shell": {
+   "en": "⚠️ No bash/sh found in PATH. On Termux, run <code>pkg install bash</code> and try again.",
+   "vi": "⚠️ Không tìm thấy bash/sh trong PATH. Trên Termux, chạy <code>pkg install bash</code> rồi thử lại."
+  },
+  "shell_running": {
+   "en": "⏳ Running Linux/Termux command (up to 30 seconds)...",
+   "vi": "⏳ Đang chạy lệnh Linux/Termux (tối đa 30 giây)..."
+  },
+  "shell_timeout": {
+   "en": "⏱ Command exceeded 30 seconds; its process group was stopped.",
+   "vi": "⏱ Lệnh quá 30 giây; đã dừng nhóm tiến trình."
+  },
+  "shell_truncated": {
+   "en": "✂️ Output was shortened; the command is stopped if output exceeds 64 KiB.",
+   "vi": "✂️ Kết quả đã rút gọn; lệnh bị dừng nếu output vượt 64 KiB."
+  },
+  "shell_usage": {
+   "en": "💻 Use <code>/shell &lt;command&gt;</code>, e.g. <code>/shell ls -la</code> or <code>/shell fastfetch</code>. Admin only, private chat, Linux/Termux.",
+   "vi": "💻 Dùng <code>/shell &lt;lệnh&gt;</code>, VD <code>/shell ls -la</code>, <code>/shell fastfetch</code>. Chỉ admin, chat riêng, Linux/Termux."
+  },
+  "speed_busy": {
+   "en": "⏳ A speedtest is running. Wait or cancel it in the chat where it was started.",
+   "vi": "⏳ Đang có speedtest chạy. Chờ xong hoặc hủy đúng chat đã gọi."
+  },
+  "speed_cancelled": {
+   "en": "❌ Speedtest cancelled and its process stopped.",
+   "vi": "❌ Đã hủy speedtest và dừng tiến trình."
+  },
+  "speed_failed": {
+   "en": "❌ Speedtest failed. The service or network may be unavailable; try later. No raw JSON, share image or IP was sent.",
+   "vi": "❌ Chưa đo được tốc độ. Dịch vụ Speedtest/mạng có thể đang lỗi; thử lại sau. Không gửi JSON, ảnh share hoặc IP."
+  },
+  "speed_failed_config": {
+   "en": "Could not retrieve Speedtest configuration. Check connectivity to the Speedtest service and retry later.",
+   "vi": "Không tải được cấu hình Speedtest. Kiểm tra kết nối ra dịch vụ Speedtest rồi thử lại sau."
+  },
+  "speed_failed_forbidden": {
+   "en": "Speedtest was denied by the service (HTTP 403). Retry later or check your VPN/proxy and outbound network.",
+   "vi": "Speedtest bị dịch vụ từ chối (HTTP 403). Hãy thử lại sau hoặc kiểm tra VPN/proxy và mạng ra ngoài."
+  },
+  "speed_failed_network": {
+   "en": "Speedtest network connection failed. Check DNS, Internet connectivity and firewall/proxy settings, then retry.",
+   "vi": "Kết nối mạng của Speedtest thất bại. Kiểm tra DNS, kết nối Internet và tường lửa/proxy rồi thử lại."
+  },
+  "speed_failed_servers": {
+   "en": "No usable Speedtest server was available. Retry later or check your firewall/VPN/proxy.",
+   "vi": "Không tìm được máy chủ Speedtest khả dụng. Thử lại sau hoặc kiểm tra tường lửa/VPN/proxy."
+  },
+  "speed_failed_tls": {
+   "en": "Speedtest could not establish a verified TLS connection. Check the system clock and CA certificates; do not disable TLS verification.",
+   "vi": "Không thể xác minh kết nối TLS của Speedtest. Kiểm tra ngày giờ hệ thống và chứng chỉ CA; không tắt xác minh TLS."
+  },
+  "speed_missing": {
+   "en": "⚠️ speedtest-cli is missing. Restart python name.py to install it, or run python -m pip install -r requirements.txt inside the venv.",
+   "vi": "⚠️ Chưa có speedtest-cli. Chạy lại python name.py để tự cài, hoặc python -m pip install -r requirements.txt trong venv."
+  },
+  "speed_result": {
+   "en": "📶 <b>SPEEDTEST</b>\n⬇️ Download: <code>{download} Mbps</code>\n⬆️ Upload: <code>{upload} Mbps</code>\n🏓 Ping: <code>{ping} ms</code>\n🌐 Server: {server} · {country}\n📡 ISP: {isp}\n🔒 IP: <code>hidden</code>",
+   "vi": "📶 <b>SPEEDTEST</b>\n⬇️ Download: <code>{download} Mbps</code>\n⬆️ Upload: <code>{upload} Mbps</code>\n🏓 Ping: <code>{ping} ms</code>\n🌐 Máy chủ: {server} · {country}\n📡 ISP: {isp}\n🔒 IP: <code>hidden</code>"
+  },
+  "speed_running": {
+   "en": "📶 Measuring download/upload/ping (up to 120s)... IP will be hidden; .cancel or /cancel to stop. This test uses bandwidth.",
+   "vi": "📶 Đang đo download/upload/ping (tối đa 120s)... IP sẽ được ẩn; .cancel hoặc /cancel để hủy. Phép đo có dùng băng thông."
+  },
+  "speed_timeout": {
+   "en": "⌛ Speedtest exceeded 120s; its process was stopped.",
+   "vi": "⌛ Speedtest quá 120s, đã dừng tiến trình."
+  },
+  "status_paused": {
+   "en": "⏸️ <b>Paused</b>",
+   "vi": "⏸️ <b>Đang tạm dừng</b>"
+  },
+  "status_running": {
+   "en": "🟢 <b>Running Normally</b>",
+   "vi": "🟢 <b>Đang chạy bình thường</b>"
+  },
+  "status_stopped": {
+   "en": "🔴 <b>Stopped</b>",
+   "vi": "🔴 <b>Đang dừng</b>"
+  },
+  "tasks_cancelled": {
+   "en": "❌ Requested cancellation of file transfers or speedtest in this chat.",
+   "vi": "❌ Đã yêu cầu hủy tác vụ tải/gửi file hoặc speedtest trong chat này."
+  },
+  "tasks_not_running": {
+   "en": "ℹ️ You have no file transfer or speedtest running in this chat.",
+   "vi": "ℹ️ Không có tác vụ tải/gửi file hoặc speedtest của bạn trong chat này."
+  },
+  "transfer_busy": {
+   "en": "⏳ A file transfer is already running. Wait or cancel that transfer first.",
+   "vi": "⏳ Đang có một tác vụ tải/gửi file. Chờ xong hoặc hủy tác vụ đó trước."
+  },
+  "transfer_cancelled": {
+   "en": "❌ File transfer cancelled.",
+   "vi": "❌ Đã hủy tác vụ tải/gửi file."
+  },
+  "transfer_done": {
+   "en": "✅ Sent <code>{filename}</code> to Telegram and removed the temporary file.",
+   "vi": "✅ Đã gửi <code>{filename}</code> lên Telegram và dọn file tạm."
+  },
+  "transfer_download": {
+   "en": "📥 Downloading",
+   "vi": "📥 Đang tải"
+  },
+  "transfer_empty": {
+   "en": "⚠️ The download is empty; nothing was sent to Telegram.",
+   "vi": "⚠️ Link trả về file rỗng; không gửi lên Telegram."
+  },
+  "transfer_failed": {
+   "en": "❌ Could not transfer the file. Check the direct link, storage permissions or connection and retry. Temporary files were removed.",
+   "vi": "❌ Không tải/gửi được file. Kiểm tra link trực tiếp, quyền ghi bộ nhớ hoặc mạng rồi thử lại. File tạm đã được dọn."
+  },
+  "transfer_not_running": {
+   "en": "ℹ️ You have no active file transfer in this chat.",
+   "vi": "ℹ️ Không có tác vụ tải/gửi file của bạn đang chạy trong chat này."
+  },
+  "transfer_progress": {
+   "en": "<b>{phase}</b>\n<code>{filename}</code>\n[{bar}] {percent}\n{current} / {total}\n⚡ {speed}/s · ETA: {eta}\n⏱ {elapsed}",
+   "vi": "<b>{phase}</b>\n<code>{filename}</code>\n[{bar}] {percent}\n{current} / {total}\n⚡ {speed}/s · ETA: {eta}\n⏱ {elapsed}"
+  },
+  "transfer_starting": {
+   "en": "📥 Opening the download...",
+   "vi": "📥 Đang mở link tải..."
+  },
+  "transfer_timeout": {
+   "en": "⌛ Transfer exceeded 5 minutes. Stopped and removed the temporary file.",
+   "vi": "⌛ Tác vụ quá 5 phút. Đã dừng và dọn file tạm."
+  },
+  "transfer_too_large": {
+   "en": "⚠️ File exceeds the {limit} limit. Stopped and removed the partial download.",
+   "vi": "⚠️ File vượt giới hạn {limit}. Đã dừng và dọn phần tải dở."
+  },
+  "transfer_unsafe": {
+   "en": "⚠️ Only public HTTP/HTTPS links are allowed; local files, URLs with credentials, internal networks and unsafe redirects are rejected.",
+   "vi": "⚠️ Chỉ nhận link HTTP/HTTPS công khai; không nhận file cục bộ, URL có tài khoản/mật khẩu, mạng nội bộ hay redirect không an toàn."
+  },
+  "transfer_upload": {
+   "en": "📤 Sending to Telegram",
+   "vi": "📤 Đang gửi Telegram"
+  },
+  "transfer_usage": {
+   "en": "📥 Use <code>.l https://example.com/file.zip</code> or <code>/l URL</code>; replying to a message containing a link also works. Direct file links only, max 100 MiB. Use <code>.cancel</code>/<code>/cancel</code> in the same chat to stop.",
+   "vi": "📥 Dùng <code>.l https://example.com/file.zip</code> hoặc <code>/l URL</code>; có thể reply tin chứa link. Chỉ tải link file trực tiếp, tối đa 100 MiB. Dùng <code>.cancel</code>/<code>/cancel</code> trong cùng chat để hủy."
+  },
+  "weather_card_title": {
+   "en": "🌤️ <b>DETAILED WEATHER INFORMATION — {city}</b>",
+   "vi": "🌤️ <b>THÔNG TIN THỜI TIẾT CHI TIẾT — {city}</b>"
+  },
+  "weather_condition": {
+   "en": "• <b>Condition:</b> {icon} <b>{desc}</b>",
+   "vi": "• <b>Tình trạng:</b> {icon} <b>{desc}</b>"
+  },
+  "weather_humidity": {
+   "en": "• <b>Air Humidity:</b> 💦 <code>{hum}</code>",
+   "vi": "• <b>Độ ẩm không khí:</b> 💦 <code>{hum}</code>"
+  },
+  "weather_pressure": {
+   "en": "• <b>Pressure:</b> <code>{pressure}</code>",
+   "vi": "• <b>Áp suất khí quyển:</b> <code>{pressure}</code>"
+  },
+  "weather_source": {
+   "en": "• <b>Data Source:</b> <i>{source}</i>",
+   "vi": "• <b>Nguồn cấp dữ liệu:</b> <i>{source}</i>"
+  },
+  "weather_sunrise": {
+   "en": "• <b>Sunrise:</b> 🌅 <code>{sunrise}</code>",
+   "vi": "• <b>Mặt trời mọc (Bình minh):</b> 🌅 <code>{sunrise}</code>"
+  },
+  "weather_sunset": {
+   "en": "• <b>Sunset:</b> 🌇 <code>{sunset}</code>",
+   "vi": "• <b>Mặt trời lặn (Hoàng hôn):</b> 🌇 <code>{sunset}</code>"
+  },
+  "weather_tags_title": {
+   "en": "📌 <b>Weather placeholders you can use in Name & Bio:</b>",
+   "vi": "📌 <b>Các từ khóa thời tiết bạn có thể dùng trong Tên & Bio:</b>"
+  },
+  "weather_temp": {
+   "en": "• <b>Current Temp:</b> <code>{temp}</code> (Feels like: <code>{feels}</code>)",
+   "vi": "• <b>Nhiệt độ hiện tại:</b> <code>{temp}</code> (Cảm nhận thực tế: <code>{feels}</code>)"
+  },
+  "weather_wind": {
+   "en": "• <b>Wind Speed:</b> 💨 <code>{wind}</code>",
+   "vi": "• <b>Tốc độ gió:</b> 💨 <code>{wind}</code>"
+  }
+ },
+ "weekdays": {
+  "en": [
+   "Monday",
+   "Tuesday",
+   "Wednesday",
+   "Thursday",
+   "Friday",
+   "Saturday",
+   "Sunday"
+  ],
+  "vi": [
+   "Thứ Hai",
+   "Thứ Ba",
+   "Thứ Tư",
+   "Thứ Năm",
+   "Thứ Sáu",
+   "Thứ Bảy",
+   "Chủ Nhật"
+  ]
+ },
+ "weekdays_short": {
+  "en": [
+   "Mon",
+   "Tue",
+   "Wed",
+   "Thu",
+   "Fri",
+   "Sat",
+   "Sun"
+  ],
+  "vi": [
+   "T2",
+   "T3",
+   "T4",
+   "T5",
+   "T6",
+   "T7",
+   "CN"
+  ]
+ }
+}

@@ -125,7 +125,8 @@ func TestWeatherIconPicksStorm(t *testing.T) {
 	}
 }
 
-func TestTo24h(t *testing.T) {	for in, want := range map[string]string{
+func TestTo24h(t *testing.T) {
+	for in, want := range map[string]string{
 		"06:00 PM": "18:00",
 		"12:00 AM": "00:00",
 		"bad":      "bad",
@@ -150,6 +151,40 @@ func TestStripComment(t *testing.T) {
 }
 
 // Mọi lệnh trong regex phải có nhánh xử lý, nếu không gõ lệnh sẽ không phản hồi gì.
+func TestI18nEveryKeyHasBothLanguages(t *testing.T) {
+	// i18n.json dùng chung với bản Python: một key thiếu bản dịch sẽ hiện tiếng Việt
+	// giữa giao diện tiếng Anh, hoặc ngược lại, mà không ai thấy lỗi.
+	if len(data.Texts) == 0 {
+		t.Fatal("i18n.json không nạp được")
+	}
+	for key, byLang := range data.Texts {
+		for _, lang := range []string{"vi", "en"} {
+			if strings.TrimSpace(byLang[lang]) == "" {
+				t.Errorf("key %q thiếu bản dịch %q", key, lang)
+			}
+		}
+		if len(byLang) != 2 {
+			t.Errorf("key %q có ngôn ngữ lạ: %v", key, byLang)
+		}
+	}
+}
+
+func TestI18nWeekdayAndMonthMatchPythonOrder(t *testing.T) {
+	// Python: 0 = Thứ Hai. Go time.Weekday: 0 = Chủ Nhật; render.go tự đổi.
+	if got := weekday(0, "vi", false); got != "Thứ Hai" {
+		t.Errorf("weekday(0, vi) = %q, want Thứ Hai", got)
+	}
+	if got := weekday(6, "en", true); got != "Sun" {
+		t.Errorf("weekday(6, en, short) = %q, want Sun", got)
+	}
+	if got := monthName(1, "vi"); got != "Tháng 1" {
+		t.Errorf("monthName(1, vi) = %q", got)
+	}
+	if got := monthName(12, "en"); got != "December" {
+		t.Errorf("monthName(12, en) = %q", got)
+	}
+}
+
 func TestEveryCommandHasHandler(t *testing.T) {
 	src := readSelf(t, "commands.go")
 	names := reCommand.FindStringSubmatch("." + strings.Join(extractCases(src), "|"))

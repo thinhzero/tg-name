@@ -10,13 +10,6 @@ import (
 )
 
 var (
-	weekdaysVI   = []string{"Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"}
-	weekdaysShortVI = []string{"T2", "T3", "T4", "T5", "T6", "T7", "CN"}
-	weekdaysEN   = []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
-	weekdaysShortEN = []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
-	monthsEN     = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
-	monthsVI     = []string{"Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"}
-
 	reTag   = regexp.MustCompile(`\{(base_name|random)\}`)
 	reWords = map[string]*regexp.Regexp{
 		"YYYY": regexp.MustCompile(`\bYYYY\b`),
@@ -79,15 +72,15 @@ func gmtOffset(t time.Time) string {
 }
 
 type renderInput struct {
-	Template  string
-	BaseName  string
-	Weather   Weather
-	City      string
-	TZ        string
-	Music     Music
-	Random    string
-	Lang      string
-	Now       time.Time
+	Template string
+	BaseName string
+	Weather  Weather
+	City     string
+	TZ       string
+	Music    Music
+	Random   string
+	Lang     string
+	Now      time.Time
 }
 
 func (in renderInput) render() string {
@@ -96,14 +89,9 @@ func (in renderInput) render() string {
 	// Go: Sunday=0. Python: Monday=0. Đưa về Monday=0.
 	idx := (wd + 6) % 7
 
-	thuVI, thuShortVI := weekdaysVI[idx], weekdaysShortVI[idx]
-	dayEN, dayShortEN := weekdaysEN[idx], weekdaysShortEN[idx]
-	thu, thuShort := thuVI, thuShortVI
-	monthName := monthsVI[now.Month()-1]
-	if in.Lang == "en" {
-		thu, thuShort = dayEN, dayShortEN
-		monthName = monthsEN[now.Month()-1]
-	}
+	thu, thuShort := weekday(idx, in.Lang, false), weekday(idx, in.Lang, true)
+	dayEN, dayShortEN := weekday(idx, "en", false), weekday(idx, "en", true)
+	monthName := monthName(int(now.Month()), in.Lang)
 
 	hh12 := now.Hour() % 12
 	if hh12 == 0 {

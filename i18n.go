@@ -1,58 +1,37 @@
 package main
 
-// Chuỗi i18n cần cho bản Go; giữ nguyên nội dung với i18n.py.
+// Tra chuỗi i18n. Dữ liệu nằm trong i18n.json, dùng chung với bản Python;
+// nhúng vào binary để không phụ thuộc file lúc chạy.
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"html"
 	"strings"
 )
 
-var texts = map[string]map[string]string{
-	"afk_no_reason": {
-		"vi": "Không có",
-		"en": "Not specified",
-	},
-	"afk_enabled": {
-		"vi": "😴 <b>AFK</b>\nLý do: {reason}\nTin tự trả lời xóa sau {delete_after}s.\nDùng <code>.on</code> hoặc <code>/on</code> để tắt.",
-		"en": "😴 <b>AFK</b>\nReason: {reason}\nAutomatic replies delete after {delete_after}s.\nUse <code>.on</code> or <code>/on</code> to return.",
-	},
-	"afk_reply": {
-		"vi": "😴 <b>{name} đang AFK</b>\nThời gian: {duration}\nLý do: {reason}",
-		"en": "😴 <b>{name} is AFK</b>\nTime: {duration}\nReason: {reason}",
-	},
-	"afk_usage": {
-		"vi": "⚠️ Dùng <code>.afk [thời gian] [lý do]</code>. Ví dụ: <code>.afk 30s đi ngủ</code>. Mặc định 10s; nhận số giây hoặc s/m/h, từ 1s đến 24h.",
-		"en": "⚠️ Use <code>.afk [time] [reason]</code>. Example: <code>.afk 30s sleeping</code>. Default: 10s; accepts seconds or s/m/h, from 1s to 24h.",
-	},
-	"afk_disabled": {
-		"vi": "🟢 Đã tắt AFK.",
-		"en": "🟢 AFK disabled.",
-	},
-	"ping_result": {
-		"vi": "🏓 <b>Pong!</b>\nĐộ trễ Telegram: <code>{latency} ms</code>\nUptime: <code>{uptime}</code>",
-		"en": "🏓 <b>Pong!</b>\nTelegram latency: <code>{latency} ms</code>\nUptime: <code>{uptime}</code>",
-	},
-	"ping_usage": {
-		"vi": "🏓 Dùng <code>.ping</code> hoặc <code>.ping example.com</code>. Chỉ nhập hostname/IP, không phải URL hay tùy chọn.",
-		"en": "🏓 Use <code>.ping</code> or <code>.ping example.com</code>. Enter a hostname/IP, not a URL or flags.",
-	},
-	"ping_missing": {
-		"vi": "Chưa có lệnh ping. Termux: pkg install iputils.",
-		"en": "ping is not installed. Termux: pkg install iputils.",
-	},
-	"ping_failed": {
-		"vi": "Không ping được host hoặc đã hết thời gian chờ.",
-		"en": "Host ping failed or timed out.",
-	},
-	"lang_switched": {
-		"vi": "🌐 Đã chuyển sang Tiếng Việt.",
-		"en": "🌐 Switched to English.",
-	},
+//go:embed i18n.json
+var i18nJSON []byte
+
+type i18nData struct {
+	Languages     map[string]string            `json:"languages"`
+	Weekdays      map[string][]string          `json:"weekdays"`
+	WeekdaysShort map[string][]string          `json:"weekdays_short"`
+	Months        map[string][]string          `json:"months"`
+	Texts         map[string]map[string]string `json:"texts"`
+}
+
+var data i18nData
+
+func init() {
+	if err := json.Unmarshal(i18nJSON, &data); err != nil {
+		panic(fmt.Sprintf("i18n.json hỏng: %v", err))
+	}
 }
 
 func t(lang, key string) string {
-	byLang, ok := texts[key]
+	byLang, ok := data.Texts[key]
 	if !ok {
 		return key
 	}
@@ -69,6 +48,28 @@ func tf(lang, key string, args map[string]string) string {
 		out = strings.ReplaceAll(out, "{"+k+"}", v)
 	}
 	return out
+}
+
+func langOrDefault(lang string) string {
+	if lang == "en" {
+		return "en"
+	}
+	return "vi"
+}
+
+// weekday lấy tên thứ, idx 0 = Thứ Hai, như bản Python.
+func weekday(idx int, lang string, short bool) string {
+	lang = langOrDefault(lang)
+	table := data.Weekdays[lang]
+	if short {
+		table = data.WeekdaysShort[lang]
+	}
+	return table[idx%7]
+}
+
+func monthName(idx int, lang string) string {
+	table := data.Months[langOrDefault(lang)]
+	return table[(idx-1)%12]
 }
 
 func esc(v any) string {

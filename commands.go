@@ -33,7 +33,8 @@ type commandContext struct {
 	editFunc func(text string) error
 }
 
-func registerCommands(d *tg.UpdateDispatcher, engine *Engine, client *telegram.Client, manager *peers.Manager, self *tg.User) {	d.OnNewMessage(func(ctx context.Context, e tg.Entities, update *tg.UpdateNewMessage) error {
+func registerCommands(d *tg.UpdateDispatcher, engine *Engine, client *telegram.Client, manager *peers.Manager, self *tg.User) {
+	d.OnNewMessage(func(ctx context.Context, e tg.Entities, update *tg.UpdateNewMessage) error {
 		msg, ok := update.Message.(*tg.Message)
 		if !ok {
 			return nil
@@ -417,4 +418,3 @@ func helpText(lang string) string {
 		"• <code>.updaterandom nội dung</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
 		"• <code>.preview</code>, <code>.weather</code>, <code>.music</code>, <code>.lang en|vi</code>"
 }
-

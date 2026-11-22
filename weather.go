@@ -15,20 +15,20 @@ import (
 )
 
 type Weather struct {
-	City     string
-	Temp     string
+	City      string
+	Temp      string
 	FeelsLike string
-	Humidity string
-	Wind     string
-	Pressure string
-	Desc     string
-	Icon     string
-	Sunrise  string
-	Sunset   string
-	Short    string
-	Medium   string
-	Full     string
-	Detail   string
+	Humidity  string
+	Wind      string
+	Pressure  string
+	Desc      string
+	Icon      string
+	Sunrise   string
+	Sunset    string
+	Short     string
+	Medium    string
+	Full      string
+	Detail    string
 	Formatted string
 }
 
@@ -180,11 +180,11 @@ func getWeather(ctx context.Context, city, apiKey, tzName, lang string) Weather 
 
 	var data struct {
 		Current []struct {
-			TempC       string `json:"temp_C"`
-			FeelsLikeC  string `json:"FeelsLikeC"`
-			Humidity    string `json:"humidity"`
-			WindKmph    string `json:"windspeedKmph"`
-			Pressure    string `json:"pressure"`
+			TempC       string                   `json:"temp_C"`
+			FeelsLikeC  string                   `json:"FeelsLikeC"`
+			Humidity    string                   `json:"humidity"`
+			WindKmph    string                   `json:"windspeedKmph"`
+			Pressure    string                   `json:"pressure"`
 			LangVI      []struct{ Value string } `json:"lang_vi"`
 			WeatherDesc []struct{ Value string } `json:"weatherDesc"`
 		} `json:"current_condition"`
