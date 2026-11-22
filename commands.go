@@ -60,10 +60,7 @@ func handleMessage(ctx context.Context, engine *Engine, client *telegram.Client,
 			return nil
 		}
 		cc.editFunc = func(text string) error {
-			_, err := client.API().MessagesEditMessage(ctx, &tg.MessagesEditMessageRequest{
-				Peer: cc.peer, ID: msg.ID, Message: text,
-			})
-			return err
+			return editHTML(ctx, client.API(), cc.peer, msg.ID, text)
 		}
 		return cc.runCommand(ctx, match[1], strings.TrimSpace(match[2]))
 	}
@@ -333,16 +330,12 @@ func (cc *commandContext) handleAfk(ctx context.Context, msg *tg.Message) error 
 	}
 
 	text := engine.presence.Notice(cc.lang, cfg.Get("BASE_NAME"))
-	res, err := cc.client.API().MessagesSendMessage(ctx, &tg.MessagesSendMessageRequest{
-		Peer: cc.peer, Message: text, RandomID: randomID(), Silent: true,
-		ReplyTo: &tg.InputReplyToMessage{ReplyToMsgID: msg.ID},
-	})
+	msgID, err := sendHTML(ctx, cc.client.API(), cc.peer, text, msg.ID)
 	if err != nil {
 		return nil
 	}
 
 	// Tự xóa sau N giây, không giữ goroutine nếu bot dừng.
-	msgID := sentMessageID(res)
 	if msgID == 0 {
 		return nil
 	}

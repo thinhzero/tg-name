@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotd/td/tg"
 )
 
 func TestTextUnitsCountsEmojiAsTwo(t *testing.T) {
@@ -270,5 +272,29 @@ func TestNextBackoffCapsAtMax(t *testing.T) {
 	}
 	if got := nextBackoff(20 * time.Second); got != maxBackoff {
 		t.Fatalf("nextBackoff(20s) = %s, want %s", got, maxBackoff)
+	}
+}
+
+func TestParseHTMLTurnsTagsIntoEntities(t *testing.T) {
+	// Telegram không hiểu HTML trong text: không parse thì người dùng đọc thấy "<b>".
+	plain, entities := parseHTML("<b>Đã cập nhật</b> <code>tên</code>")
+	if plain != "Đã cập nhật tên" {
+		t.Fatalf("text = %q", plain)
+	}
+	if len(entities) != 2 {
+		t.Fatalf("entities = %d, want 2", len(entities))
+	}
+	if _, ok := entities[0].(*tg.MessageEntityBold); !ok {
+		t.Errorf("entity 0 = %T, want bold", entities[0])
+	}
+	if _, ok := entities[1].(*tg.MessageEntityCode); !ok {
+		t.Errorf("entity 1 = %T, want code", entities[1])
+	}
+}
+
+func TestParseHTMLOnBrokenMarkupStillSendsText(t *testing.T) {
+	plain, _ := parseHTML("<b>chưa đóng")
+	if plain == "" {
+		t.Fatal("HTML hỏng làm mất toàn bộ nội dung")
 	}
 }
