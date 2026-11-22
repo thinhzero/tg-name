@@ -39,6 +39,7 @@ from bot_updater import bot_updater, run_with_restart, run_update_check, run_upd
 from random_names import random_names
 from bot_setup import run_api_setup
 from reset_control import reset_requests, reset_notice, reset_buttons, apply_config_reset, cleanup_reset_sessions
+import autostart
 from shell_commands import shell_runner, run_shell_message, config_secrets, redact
 from helper_panel import HelperPanels
 from presence import presence, ping_message, parse_afk_args
@@ -308,6 +309,7 @@ def get_settings_keyboard(lang: str = None):
     has_session = bool(state.config.get("SESSION_STRING"))
     session_label = get_text("btn_change_account", lang) if has_session else get_text("btn_login_account", lang)
     has_lastfm = "✔" if state.config.get("LASTFM_USERNAME") else "➕"
+    boot_on = "✔" if autostart.status() else "➕"
 
     return [
         [Button.inline(session_label, data="setup_login")],
@@ -316,6 +318,7 @@ def get_settings_keyboard(lang: str = None):
         [Button.inline(get_text("btn_set_weather", lang), data="setup_weather"), Button.inline("🎲 Random", data="menu_random")],
         [Button.inline(get_text("btn_set_timezone", lang), data="setup_timezone"), Button.inline(get_text("btn_set_api_creds", lang), data="setup_api_creds")],
         [Button.inline(get_text("btn_set_format", lang), data="setup_format"), Button.inline(get_text("btn_language", lang), data="menu_language")],
+        [Button.inline(f"{get_text('btn_autostart', lang)} ({boot_on})", data="toggle_autostart")],
         [Button.inline(get_text("btn_check_updates", lang), data="updatecheck")],
         [Button.inline("🧹 Reset settings" if lang == "en" else "🧹 Đặt lại cấu hình", data="reset_request")],
         [Button.inline("🏠 Home", data="main_menu")]
@@ -1696,6 +1699,18 @@ def register_bot_handlers(bot_client: TelegramClient):
         if data == "reset_request":
             await offer_reset(event)
             await event.answer()
+            return
+        if data == "toggle_autostart":
+            if not event.is_private or state.is_resetting:
+                return
+            enabled, backend, message = autostart.toggle()
+            await event.edit(format_settings_text(lang), parse_mode="html", buttons=get_settings_keyboard(lang))
+            if enabled:
+                await event.answer(get_text("autostart_on", lang, backend=backend, note=get_text(f"autostart_note_{backend}", lang)), alert=True)
+            elif not message:
+                await event.answer(get_text("autostart_off", lang), alert=True)
+            else:
+                await event.answer(get_text("autostart_failed", lang, error=message), alert=True)
             return
         if data.startswith("reset_confirm:"):
             if event.is_private:

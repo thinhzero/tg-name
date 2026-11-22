@@ -60,4 +60,11 @@ if [ ! -f .env ]; then
 fi
 
 printf '[🚀] Chạy %s\n' "$BIN"
-exec "$BIN"
+# Tự lên lại nếu tiến trình văng; Ctrl+C thoát hẳn (exit 0).
+while :; do
+    "$BIN"
+    code=$?
+    [ "$code" -eq 0 ] && break
+    printf '[🔄] Bot thoát với mã %s, chạy lại sau 5s (Ctrl+C để dừng)...\n' "$code"
+    sleep 5
+done

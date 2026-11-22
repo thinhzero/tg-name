@@ -23,3 +23,7 @@ Bản Go tập trung vào phần chạy 24/7: vòng lặp cập nhật profile, 
 random name, AFK tự trả lời và các lệnh điều khiển.
 
 Dừng: `Ctrl+C`. Chạy nền: `nohup ./tgname > tgname.log 2>&1 &`.
+
+Mất mạng: engine tự nối lại (backoff 1s → 30s), dựng client mới mỗi lần vì `client.Run`
+của gotd chỉ dùng được một lần. Session sai/hết hạn thì thoát ngay với mã 2 thay vì thử lại
+vô ích. Chạy qua `run.sh` thì tiến trình văng cũng được chạy lại sau 5s.

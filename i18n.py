@@ -127,6 +127,38 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "vi": "🔎 Kiểm tra cập nhật",
         "en": "🔎 Check for updates"
     },
+    "btn_autostart": {
+        "vi": "🚀 Chạy cùng hệ điều hành",
+        "en": "🚀 Start with the OS"
+    },
+    "autostart_on": {
+        "vi": "✅ Đã bật tự chạy cùng hệ điều hành ({backend}). Bot sẽ tự lên lại sau khi reboot hoặc bị văng.\n\n{note}",
+        "en": "✅ Autostart enabled ({backend}). The bot comes back after a reboot or a crash.\n\n{note}"
+    },
+    "autostart_off": {
+        "vi": "⏹️ Đã tắt tự chạy cùng hệ điều hành.",
+        "en": "⏹️ Autostart disabled."
+    },
+    "autostart_failed": {
+        "vi": "❌ Không bật được tự chạy: {error}",
+        "en": "❌ Could not enable autostart: {error}"
+    },
+    "autostart_note_systemd": {
+        "vi": "Dùng systemd user unit. Đã thử bật linger để chạy cả khi chưa đăng nhập.",
+        "en": "Uses a systemd user unit. Linger was enabled so it also runs before login."
+    },
+    "autostart_note_termux": {
+        "vi": "Đã tạo ~/.termux/boot/start-tg-name.sh. Cần cài app Termux:Boot (F-Droid) và mở nó một lần.",
+        "en": "Created ~/.termux/boot/start-tg-name.sh. Install the Termux:Boot app (F-Droid) and open it once."
+    },
+    "autostart_note_cron": {
+        "vi": "Đã thêm dòng @reboot vào crontab của bạn.",
+        "en": "Added an @reboot line to your crontab."
+    },
+    "autostart_unsupported": {
+        "vi": "Máy không có systemd, Termux:Boot hay crontab nên chưa bật được.",
+        "en": "No systemd, Termux:Boot or crontab found on this machine."
+    },
     "shell_usage": {
         "vi": "💻 Dùng <code>/shell &lt;lệnh&gt;</code>, VD <code>/shell ls -la</code>, <code>/shell fastfetch</code>. Chỉ admin, chat riêng, Linux/Termux.",
         "en": "💻 Use <code>/shell &lt;command&gt;</code>, e.g. <code>/shell ls -la</code> or <code>/shell fastfetch</code>. Admin only, private chat, Linux/Termux."

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,8 +125,7 @@ func TestWeatherIconPicksStorm(t *testing.T) {
 	}
 }
 
-func TestTo24h(t *testing.T) {
-	for in, want := range map[string]string{
+func TestTo24h(t *testing.T) {	for in, want := range map[string]string{
 		"06:00 PM": "18:00",
 		"12:00 AM": "00:00",
 		"bad":      "bad",
@@ -184,4 +185,55 @@ func readSelf(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestRunForeverRetriesNetworkErrors(t *testing.T) {
+	// Rớt mạng phải thử lại, không được bỏ cuộc như session chết.
+	oldMin := minBackoff
+	minBackoff = time.Millisecond
+	defer func() { minBackoff = oldMin }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	attempts := 0
+	err := runForever(ctx, func(ctx context.Context) error {
+		attempts++
+		if attempts == 3 {
+			cancel()
+			return nil
+		}
+		return errors.New("connection reset by peer")
+	})
+	if err != nil {
+		t.Fatalf("runForever returned %v, want nil after cancel", err)
+	}
+	if attempts < 3 {
+		t.Fatalf("runForever attempted %d times, want at least 3", attempts)
+	}
+}
+
+func TestRunForeverStopsOnDeadSession(t *testing.T) {
+	// Session chết không tự khỏi: thử lại chỉ tốn request, phải trả lỗi ngay.
+	attempts := 0
+	err := runForever(context.Background(), func(ctx context.Context) error {
+		attempts++
+		return errSessionInvalid
+	})
+	if !errors.Is(err, errSessionInvalid) {
+		t.Fatalf("runForever returned %v, want errSessionInvalid", err)
+	}
+	if attempts != 1 {
+		t.Fatalf("runForever attempted %d times, want 1", attempts)
+	}
+}
+
+func TestNextBackoffCapsAtMax(t *testing.T) {
+	if got := nextBackoff(minBackoff); got != 2*minBackoff {
+		t.Fatalf("nextBackoff(%s) = %s", minBackoff, got)
+	}
+	if got := nextBackoff(maxBackoff); got != maxBackoff {
+		t.Fatalf("nextBackoff(max) = %s, want %s", got, maxBackoff)
+	}
+	if got := nextBackoff(20 * time.Second); got != maxBackoff {
+		t.Fatalf("nextBackoff(20s) = %s, want %s", got, maxBackoff)
+	}
 }

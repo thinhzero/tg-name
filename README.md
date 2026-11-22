@@ -510,6 +510,11 @@ pm2 save
 - Khởi động lại sau khi sửa cấu hình: `pm2 restart tg-name`.
 - Dừng: `pm2 stop tg-name`.
 
+Máy hay bị văng hoặc reboot: mở Helper Bot → **⚙️ Cài đặt** → nút **🚀 Chạy cùng hệ điều hành**.
+Bot tự dựng systemd user unit (`Restart=always`, thử `enable-linger` để chạy cả trước khi đăng nhập);
+trên Termux thì ghi `~/.termux/boot/start-tg-name.sh` (cần app Termux:Boot); máy không có cả hai
+thì thêm dòng `@reboot` vào crontab. Bấm lại để tắt. Không cần sudo.
+
 Gửi `.updatecheck` trên Userbot hoặc `/updatecheck` cho Helper Bot để **kiểm tra trước**.
 Bot so sánh với nhánh **main** của https://github.com/thinhzero/tg-name, fetch lịch sử Git
 để đếm chính xác số commit nhưng **không clone/checkout, cài thư viện hay đổi code** ở bước này.

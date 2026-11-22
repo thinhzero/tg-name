@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -14,11 +15,26 @@ import (
 	"time"
 
 	"github.com/gotd/td/telegram"
+	"github.com/gotd/td/telegram/auth"
 	"github.com/gotd/td/telegram/peers"
 	"github.com/gotd/td/tg"
 )
 
 var startedAt = time.Now()
+
+// errSessionInvalid không tự khỏi được: thử lại chỉ tốn request, phải đăng nhập lại.
+var errSessionInvalid = errors.New("phiên đăng nhập không hợp lệ hoặc đã hết hạn")
+
+const (
+	// exitFatal: lỗi không tự khỏi (sai session/cấu hình), thử lại chỉ vô ích.
+	exitFatal = 2
+)
+
+// Biến để test chạy nhanh; giá trị thật là 1s → 30s.
+var (
+	minBackoff = time.Second
+	maxBackoff = 30 * time.Second
+)
 
 func main() {
 	root := projectRoot()
@@ -39,7 +55,57 @@ func main() {
 	engine := NewEngine()
 	engine.names = &RandomNames{path: filepath.Join(root, "name.txt")}
 
-	// Manager/self chỉ có sau khi kết nối, nên handler nạp lười một lần.
+	// client.Run chỉ dùng một lần, nên mỗi lần rớt mạng phải dựng client mới.
+	err := runForever(ctx, func(ctx context.Context) error {
+		return serve(ctx, engine, sessionString)
+	})
+	if errors.Is(err, errSessionInvalid) {
+		logf("[❌] %v", err)
+		os.Exit(exitFatal)
+	}
+}
+
+// runForever nối lại khi mất kết nối; trả lỗi ngay nếu lỗi không tự khỏi.
+func runForever(ctx context.Context, serve func(context.Context) error) error {
+	backoff := minBackoff
+	for ctx.Err() == nil {
+		start := time.Now()
+		err := serve(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if errors.Is(err, errSessionInvalid) {
+			return err
+		}
+		if err == nil {
+			err = errors.New("kết nối đóng")
+		}
+		if time.Since(start) > time.Minute {
+			backoff = minBackoff // chạy được một lúc rồi mới lỗi: thử lại ngay
+		}
+		logf("[🔄] Mất kết nối (%v), thử lại sau %s", err, backoff)
+		if !sleepCtx(ctx, backoff) {
+			return nil
+		}
+		backoff = nextBackoff(backoff)
+	}
+	return nil
+}
+
+// nextBackoff gấp đôi thời gian chờ, chặn trên maxBackoff để không đợi quá lâu.
+func nextBackoff(current time.Duration) time.Duration {
+	next := current * 2
+	if next > maxBackoff {
+		return maxBackoff
+	}
+	return next
+}
+
+// serve dựng client mới, chạy engine và chặn tới khi lỗi hoặc bị hủy.
+func serve(parent context.Context, engine *Engine, sessionString string) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+
 	var (
 		once     sync.Once
 		manager  *peers.Manager
@@ -48,6 +114,7 @@ func main() {
 		dispatch = tg.NewUpdateDispatcher()
 		client   *telegram.Client
 	)
+	// Manager/self chỉ có sau khi kết nối, nên handler nạp lười một lần.
 	dispatch.OnNewMessage(func(ctx context.Context, e tg.Entities, update *tg.UpdateNewMessage) error {
 		once.Do(func() {
 			manager = peers.Options{}.Build(client.API())
@@ -70,15 +137,13 @@ func main() {
 		})
 
 	err := client.Run(ctx, func(ctx context.Context) error {
-		status, err := client.Auth().Status(ctx)
-		if err != nil {
-			return fmt.Errorf("kiểm tra đăng nhập: %w", err)
-		}
-		if !status.Authorized {
-			return fmt.Errorf("phiên đăng nhập không hợp lệ hoặc đã hết hạn")
-		}
+		// Dùng Self thay cho Auth().Status: Status nuốt lỗi 401 thành Authorized=false,
+		// nên mất mạng cũng bị coi là session chết và bot thoát oan.
 		me, err := client.Self(ctx)
 		if err != nil {
+			if auth.IsUnauthorized(err) {
+				return errSessionInvalid
+			}
 			return fmt.Errorf("lấy tài khoản: %w", err)
 		}
 		self = me
@@ -94,15 +159,18 @@ func main() {
 			if err := engine.run(ctx, client); err != nil && ctx.Err() == nil {
 				logf("[❌] Engine dừng: %v", err)
 			}
+			// Engine chết mà kết nối vẫn sống thì profile đứng im: dựng lại cả client.
+			cancel()
 		}()
 
 		<-ctx.Done()
 		return nil
 	})
-	if err != nil && ctx.Err() == nil {
-		logf("[❌] %v", err)
-		os.Exit(1)
-	}
+
+	engine.mu.Lock()
+	engine.running = false
+	engine.mu.Unlock()
+	return err
 }
 
 // projectRoot tìm thư mục có .env, ưu tiên cạnh binary rồi tới thư mục hiện tại.
