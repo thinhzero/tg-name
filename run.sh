@@ -61,6 +61,8 @@ fi
 
 printf '[🚀] Chạy %s\n' "$BIN"
 # Tự lên lại nếu tiến trình văng; Ctrl+C thoát hẳn (exit 0).
+# Tạm tắt -e trong vòng lặp: binary thoát mã khác 0 là chuyện phải xử lý, không phải lỗi script.
+set +e
 while :; do
     "$BIN"
     code=$?

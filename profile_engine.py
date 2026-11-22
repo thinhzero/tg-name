@@ -500,6 +500,7 @@ class ProfileEngine:
         self.user_client = None
         self.updater_task = None
         self.is_running = False
+        self._reconnecting = False
 
     async def start(self):
         """Khởi động tiến trình cập nhật profile"""
@@ -523,9 +524,9 @@ class ProfileEngine:
 
         try:
             if session_string:
-                self.user_client = TelegramClient(StringSession(session_string), api_id, api_hash)
+                self.user_client = TelegramClient(StringSession(session_string), api_id, api_hash, connection_retries=None)
             else:
-                self.user_client = TelegramClient(session_name, api_id, api_hash)
+                self.user_client = TelegramClient(session_name, api_id, api_hash, connection_retries=None)
 
             await self.user_client.connect()
             if not await self.user_client.is_user_authorized():
@@ -604,6 +605,45 @@ class ProfileEngine:
 
         print("[🛑] Profile Updater đã dừng.")
         return True, "Đã dừng Profile Updater thành công."
+
+    async def _ensure_connected(self):
+        """Nối lại khi Telethon đã bỏ cuộc. Mất mạng lâu thì thử lại mỗi vòng lặp."""
+        client = self.user_client
+        if client is None or client.is_connected():
+            return True
+        if self._reconnecting:
+            return False
+        self._reconnecting = True
+        try:
+            print("[🔄] Mất kết nối Telegram, đang nối lại...")
+            # Chặn trên 30s: connect() với connection_retries=None thử vô hạn,
+            # không chặn thì vòng lặp đứng im và bot không phản hồi gì.
+            await asyncio.wait_for(client.connect(), timeout=30)
+            # connect() trả None, không phải bool: phải hỏi lại is_connected().
+            if not client.is_connected():
+                print("[⚠️] Nối lại chưa thành công, thử lại sau.")
+                return False
+            if not await client.is_user_authorized():
+                state.last_error = "Phiên đăng nhập không hợp lệ hoặc đã hết hạn."
+                print("[❌] Session hết hạn, không tự nối lại được.")
+                self.is_running = False
+                state.is_running = False
+                return False
+            print("[✅] Đã nối lại Telegram.")
+            state.last_error = ""
+            return True
+        except (asyncio.TimeoutError, OSError, ConnectionError) as exc:
+            state.last_error = safe_error(exc)
+            print(f"[⚠️] Nối lại thất bại ({safe_error(exc)}), thử lại sau.")
+            return False
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            state.last_error = safe_error(exc)
+            print(f"[⚠️] Nối lại lỗi ({safe_error(exc)}), thử lại sau.")
+            return False
+        finally:
+            self._reconnecting = False
 
     async def _loop(self):
         """Vòng lặp cập nhật profile mỗi phút"""
@@ -684,7 +724,7 @@ class ProfileEngine:
                 state.current_bio = new_bio
 
                 # Cập nhật Profile Telegram
-                if self.user_client and self.user_client.is_connected():
+                if await self._ensure_connected():
                     try:
                         await self.user_client(UpdateProfileRequest(first_name=first_name, last_name=last_name, about=new_bio))
                         state.last_update_time = now.strftime("%H:%M:%S (%d/%m)")

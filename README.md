@@ -510,6 +510,11 @@ pm2 save
 - Khởi động lại sau khi sửa cấu hình: `pm2 restart tg-name`.
 - Dừng: `pm2 stop tg-name`.
 
+VPS hay mất mạng: cả userbot lẫn Helper Bot dùng `connection_retries=None` nên Telethon
+**thử nối lại vô hạn** thay vì bỏ cuộc sau 5 lần như mặc định. Vòng lặp profile còn tự gọi
+`connect()` lại mỗi phút nếu client đã chết hẳn (chặn 30s/lần để không treo). Session hết hạn
+thật thì bot dừng và báo, không thử lại vô ích.
+
 Máy hay bị văng hoặc reboot: mở Helper Bot → **⚙️ Cài đặt** → nút **🚀 Chạy cùng hệ điều hành**.
 Bot tự dựng systemd user unit (`Restart=always`, thử `enable-linger` để chạy cả trước khi đăng nhập);
 trên Termux thì ghi `~/.termux/boot/start-tg-name.sh` (cần app Termux:Boot); máy không có cả hai

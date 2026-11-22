@@ -2177,7 +2177,7 @@ async def run_standalone_bot():
     print("🤖 KHỞI ĐỘNG TELEGRAM HELPER BOT...")
     print("=" * 60)
 
-    bot_client = TelegramClient("helper_bot_session", api_id, api_hash)
+    bot_client = TelegramClient("helper_bot_session", api_id, api_hash, connection_retries=None)
     panels = register_bot_handlers(bot_client)
 
     try:

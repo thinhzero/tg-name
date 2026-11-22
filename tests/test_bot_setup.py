@@ -664,7 +664,7 @@ class HelperOnboardingTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(self.helper, "TelegramClient", return_value=client) as factory:
                 await self.helper.run_standalone_bot()
         setup.assert_awaited_once_with("fake-bot-token", "42")
-        factory.assert_called_once_with("helper_bot_session", 123, "a" * 32)
+        factory.assert_called_once_with("helper_bot_session", 123, "a" * 32, connection_retries=None)
         client.send_message.assert_awaited_once()
         client.disconnect.assert_awaited_once()
 
