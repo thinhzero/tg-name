@@ -592,6 +592,67 @@ func (h *helper) handleCallback(ctx context.Context, update *tg.UpdateBotCallbac
 // nếu không Telegram quay vòng chờ ở phía người dùng.
 func (h *helper) handleAction(u *botUser) {
 	lang := h.lang()
+	// data có tham số dạng "prefix:value" xử lý trước switch.
+	if strings.HasPrefix(u.data, "menu_random:") {
+		page := 0
+		if n, err := strconv.Atoi(strings.TrimPrefix(u.data, "menu_random:")); err == nil {
+			page = n
+		}
+		text, kb := h.randomPanel(page, lang)
+		u.edit(text, kb)
+		u.answer("", false)
+		return
+	}
+	if strings.HasPrefix(u.data, "reset_confirm:") {
+		h.confirmReset(u, lang, strings.TrimPrefix(u.data, "reset_confirm:"))
+		return
+	}
+	if strings.HasPrefix(u.data, "reset_cancel:") {
+		consumeResetToken(strings.TrimPrefix(u.data, "reset_cancel:"))
+		u.edit(h.settingsText(lang), h.settingsKeyboard(lang))
+		u.answer(chooseLang(lang, "Đã hủy reset; cấu hình được giữ nguyên.", "Cancelled."), false)
+		return
+	}
+	if strings.HasPrefix(u.data, "random_remove:") {
+		id := strings.TrimPrefix(u.data, "random_remove:")
+		entries := h.engine.names.Entries()
+		var target *RandomEntry
+		for i := range entries {
+			if entries[i].UID == id {
+				target = &entries[i]
+				break
+			}
+		}
+		if target == nil {
+			u.answer(chooseLang(lang, "Không tìm thấy mục này.", "Entry not found."), true)
+			return
+		}
+		u.edit("🗑 "+chooseLang(lang, "Xóa ", "Delete ")+"<code>"+esc(clipUnits(target.Text, 160))+"</code>?",
+			keyboard([]btn{
+				{"✅ " + chooseLang(lang, "Xóa", "Delete"), "random_confirm_remove:" + id},
+				{"❌ " + chooseLang(lang, "Hủy", "Cancel"), "menu_random"},
+			}))
+		u.answer("", false)
+		return
+	}
+	if strings.HasPrefix(u.data, "random_confirm_remove:") {
+		id := strings.TrimPrefix(u.data, "random_confirm_remove:")
+		removed, err := h.engine.names.Remove(id)
+		if err == nil && removed != nil {
+			h.engine.Trigger()
+		}
+		text, kb := h.randomPanel(0, lang)
+		u.edit(text, kb)
+		switch {
+		case err != nil:
+			u.answer("❌ "+esc(err.Error()), true)
+		case removed == nil:
+			u.answer(chooseLang(lang, "Mục này không còn tồn tại.", "Entry no longer exists."), false)
+		default:
+			u.answer(chooseLang(lang, "Đã xóa.", "Deleted."), false)
+		}
+		return
+	}
 	switch u.data {
 	case "main_menu":
 		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
@@ -651,6 +712,19 @@ func (h *helper) handleAction(u *botUser) {
 		u.answer("", false)
 	case "tool_ping":
 		u.edit(pingTextFor(lang, ""), h.mainKeyboard(lang))
+		u.answer("", false)
+	case "menu_random":
+		// data "menu_random" hoặc "menu_random:<page>"
+		text, kb := h.randomPanel(0, lang)
+		u.edit(text, kb)
+		u.answer("", false)
+	case "reset_request":
+		token := newResetToken()
+		if token == "" {
+			u.answer("❌ Không tạo được token reset.", true)
+			return
+		}
+		u.edit(resetNotice(lang), resetKeyboard(token, lang))
 		u.answer("", false)
 	default:
 		// Nút chưa port sang Go (login, sửa định dạng, self-update...):
@@ -798,6 +872,17 @@ func (h *helper) handleMessage(u *botUser) {
 		h.setConfigField(u, lang, "CITY", arg, "⚠️ <i>Vui lòng nhập thành phố mới. Ví dụ:</i> <code>/setcity Ha Noi</code>")
 	case "lastfm":
 		h.setConfigField(u, lang, "LASTFM_USERNAME", arg, "🎵 <i>Dùng:</i> <code>/lastfm &lt;username&gt;</code>")
+	case "updaterandom", "lsrandom", "rmrandom":
+		for _, page := range randomCommand(h.engine.names, field, arg, lang) {
+			u.reply(page, h.mainKeyboard(lang))
+		}
+	case "reset":
+		token := newResetToken()
+		if token == "" {
+			u.reply("❌ Không tạo được token reset.", h.settingsKeyboard(lang))
+			return
+		}
+		u.reply(resetNotice(lang), resetKeyboard(token, lang))
 	default:
 		u.reply(t(lang, "settings_prompt"), h.mainKeyboard(lang))
 	}
