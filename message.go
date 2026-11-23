@@ -50,3 +50,17 @@ func editHTML(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID
 	_, err := api.MessagesEditMessage(ctx, req)
 	return err
 }
+
+// editHTMLMarkup như editHTML nhưng gắn thêm bàn phím inline (bảng cấu hình log).
+func editHTMLMarkup(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID int, text string, kb tg.ReplyMarkupClass) error {
+	plain, entities := parseHTML(text)
+	req := &tg.MessagesEditMessageRequest{Peer: peer, ID: msgID, Message: plain}
+	if len(entities) > 0 {
+		req.Entities = entities
+	}
+	if kb != nil {
+		req.SetReplyMarkup(kb)
+	}
+	_, err := api.MessagesEditMessage(ctx, req)
+	return err
+}

@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -16,7 +18,7 @@ import (
 )
 
 var (
-	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|l|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
+	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|l|loghere|unloghere|logconfig|logtypes|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
 	reHost    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,253}$`)
 	reIPv4    = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
 )
@@ -62,6 +64,8 @@ func handleMessage(ctx context.Context, engine *Engine, client *telegram.Client,
 		cc.editFunc = func(text string) error {
 			return editHTML(ctx, client.API(), cc.peer, msg.ID, text)
 		}
+		// Chỉ ghi tên lệnh, không ghi tham số: tham số có thể chứa link riêng tư.
+		chatLog.Emit("command", map[string]string{"command": "." + match[1]}, "")
 		return cc.runCommand(ctx, match[1], strings.TrimSpace(match[2]))
 	}
 
@@ -237,6 +241,14 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 			_ = cc.editFunc(speedtestText(lang))
 		}()
 		return cc.edit(t(lang, "speed_running"))
+	case "loghere", "unloghere", "logconfig", "logtypes":
+		text := chatLog.Command(cmd, arg, lang, cc.chatID)
+		if cmd == "unloghere" {
+			return cc.edit(text)
+		}
+		// Bảng có nút bấm: sửa tin lệnh thành bảng, không gửi thêm tin.
+		panel, kb := chatLog.Panel(randomNonce(), cc.chatID, lang)
+		return editHTMLMarkup(ctx, cc.client.API(), cc.peer, cc.msgID, panel, kb)
 	case "updaterandom", "lsrandom", "rmrandom":
 		pages := randomCommand(cc.engine.names, cmd, arg, lang)
 		if len(pages) == 1 {
@@ -344,6 +356,14 @@ func (cc *commandContext) handleAfk(ctx context.Context, msg *tg.Message) error 
 	}
 
 	text := engine.presence.Notice(cc.lang, cfg.Get("BASE_NAME"))
+	// Log AFK kèm link tin gốc: link là cách duy nhất biết người ta đã nhắn gì.
+	chatLog.Emit("afk", map[string]string{
+		"chat":     fmt.Sprint(cc.chatID),
+		"sender":   fmt.Sprintf("%d", senderID),
+		"reason":   engine.presence.Reason(),
+		"duration": elapsed(int(time.Since(engine.presence.Since()).Seconds())),
+		"status":   "AFK",
+	}, messageLink(msg.PeerID, msg.ID))
 	msgID, err := sendHTML(ctx, cc.client.API(), cc.peer, text, msg.ID)
 	if err != nil {
 		return nil
@@ -388,6 +408,16 @@ func randomID() int64 {
 	return time.Now().UnixNano()
 }
 
+// randomNonce là mã ngắn gắn bảng log với tin nhắn đã gửi, để nút bấm ở bảng
+// cũ không sửa được bảng mới.
+func randomNonce() string {
+	buf := make([]byte, 6)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano()%1e12)
+	}
+	return hex.EncodeToString(buf)
+}
+
 func orDefault(v, fallback string) string {
 	if strings.TrimSpace(v) == "" {
 		return fallback
@@ -428,10 +458,12 @@ func helpTextFor(lang string, helper bool) string {
 	if !helper {
 		if lang == "en" {
 			extra = "• <code>.pause</code> / <code>.resume</code>\n" +
-				"• <code>.updaterandom text</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n"
+				"• <code>.updaterandom text</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
+				"• <code>.loghere</code> / <code>.unloghere</code>, <code>.logconfig</code> — log panel, AFK + link required\n"
 		} else {
 			extra = "• <code>.pause</code> / <code>.resume</code>\n" +
-				"• <code>.updaterandom nội dung</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n"
+				"• <code>.updaterandom nội dung</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
+				"• <code>.loghere</code> / <code>.unloghere</code>, <code>.logconfig</code> — bảng log, bắt buộc AFK + link\n"
 		}
 	}
 	if lang == "en" {

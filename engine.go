@@ -19,6 +19,8 @@ var (
 	logMu sync.Mutex
 	// engineRef là engine đang chạy, để preview đọc thời tiết/nhạc hiện tại.
 	engineRef *Engine
+	// chatLog dùng chung: engine, AFK và handler lệnh đều ghi vào một hàng đợi.
+	chatLog = NewChatLog()
 )
 
 func logf(format string, args ...any) {
@@ -141,12 +143,14 @@ func (e *Engine) run(ctx context.Context, client *telegram.Client) error {
 			if wait, ok := tgerr.AsFloodWait(err); ok {
 				logf("[⏳] FloodWait: chờ %s", wait)
 				e.setError(fmt.Sprintf("FloodWait (%s)", wait))
+				chatLog.Emit("error", map[string]string{"action": "profile", "error": fmt.Sprintf("FloodWait (%ds)", int(wait.Seconds()))}, "")
 				if !sleepCtx(ctx, wait) {
 					return nil
 				}
 			} else {
 				e.setError(err.Error())
 				logf("[❌] Lỗi cập nhật profile: %v", err)
+				chatLog.Emit("error", map[string]string{"action": "profile", "error": err.Error()}, "")
 			}
 		} else {
 			e.mu.Lock()
@@ -156,6 +160,7 @@ func (e *Engine) run(ctx context.Context, client *telegram.Client) error {
 			name := e.currentName
 			e.mu.Unlock()
 			logf("[✅] %s Đã cập nhật | Tên: %s | Bio: %s", now.Format("15:04"), name, bio)
+			chatLog.Emit("profile", map[string]string{"name": name, "bio": bio}, "")
 		}
 
 		sleep := time.Duration(60-time.Now().Second()) * time.Second

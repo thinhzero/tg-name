@@ -236,6 +236,8 @@ func serve(parent context.Context, engine *Engine) error {
 			return fmt.Errorf("lấy tài khoản: %w", err)
 		}
 		self = me
+		// Log cần client đang chạy; engine, AFK và handler lệnh dùng chung hàng đợi.
+		chatLog.Bind(client.API(), manager)
 
 		engine.mu.Lock()
 		engine.accountName = strings.TrimSpace(me.FirstName + " " + me.LastName)

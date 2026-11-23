@@ -143,3 +143,17 @@ func (p *Presence) DeleteAfter() int {
 	defer p.mu.Unlock()
 	return p.deleteAfter
 }
+
+// Reason trả lý do AFK hiện tại ("" nếu không có).
+func (p *Presence) Reason() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.reason
+}
+
+// Since trả thời điểm bật AFK.
+func (p *Presence) Since() time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.since
+}

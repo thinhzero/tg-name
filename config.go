@@ -30,6 +30,11 @@ var defaults = map[string]string{
 	"BIO_FORMAT":      "{weather} ⏰ HH:mm",
 	"LASTFM_USERNAME": "",
 	"LASTFM_API_KEY":  "",
+	// Log: key thiếu ở defaults thì loadConfig bỏ dòng trong .env và Set không
+	// ghi được, nên log không bao giờ bật lên được.
+	"LOG_CHAT_ID":    "",
+	"LOG_TYPES":      "afk,error,update",
+	"LOG_AFK_FIELDS": "chat,sender,reason,duration,status",
 }
 
 // unquote bỏ nháy và giải escape giống python-dotenv.

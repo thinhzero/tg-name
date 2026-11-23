@@ -638,6 +638,27 @@ func (h *helper) handleAction(u *botUser) {
 		u.answer("", false)
 		return
 	}
+	if strings.HasPrefix(u.data, "logcfg:") {
+		parts := strings.SplitN(strings.TrimPrefix(u.data, "logcfg:"), ":", 2)
+		if len(parts) != 2 {
+			u.answer(t(lang, "log_expired"), true)
+			return
+		}
+		nonce, action := parts[0], parts[1]
+		target := chatLog.CardTarget(nonce)
+		if target == 0 {
+			u.answer(t(lang, "log_expired"), true)
+			return
+		}
+		if problem := chatLog.logToggle(action, target, lang); problem != "" {
+			u.answer(problem, true)
+			return
+		}
+		text, kb := chatLog.Panel(nonce, target, lang)
+		u.edit(text, kb)
+		u.answer("", false)
+		return
+	}
 	if strings.HasPrefix(u.data, "random_confirm_remove:") {
 		id := strings.TrimPrefix(u.data, "random_confirm_remove:")
 		removed, err := h.engine.names.Remove(id)
