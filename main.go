@@ -39,12 +39,27 @@ var (
 func main() {
 	root := projectRoot()
 	cfg = loadConfig(root)
-	if strings.TrimSpace(cfg.Get("API_ID")) == "" || strings.TrimSpace(cfg.Get("API_HASH")) == "" {
-		fmt.Println("[❌] Cần API_ID và API_HASH trong .env")
-		os.Exit(1)
-	}
 	sessionString := strings.TrimSpace(cfg.Get("SESSION_STRING"))
 	hasBot := strings.TrimSpace(cfg.Get("BOT_TOKEN")) != "" && strings.TrimSpace(cfg.Get("ADMIN_ID")) != ""
+	missingAPI := strings.TrimSpace(cfg.Get("API_ID")) == "" || strings.TrimSpace(cfg.Get("API_HASH")) == ""
+
+	if missingAPI {
+		if !hasBot {
+			fmt.Println("[❌] Cần API_ID và API_HASH trong .env (hoặc BOT_TOKEN + ADMIN_ID để cài qua Helper Bot)")
+			os.Exit(1)
+		}
+		// Máy mới: gotd chưa dùng được, cài API qua Bot API HTTP rồi chạy tiếp.
+		fmt.Println("[🛠] Thiếu API_ID/API_HASH: mở Helper Bot để cài trong Telegram.")
+		bootCtx, stopBoot := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ok := runBootstrap(bootCtx, root)
+		stopBoot()
+		if !ok {
+			return
+		}
+		sessionString = strings.TrimSpace(cfg.Get("SESSION_STRING"))
+	}
+
+	hasBot = strings.TrimSpace(cfg.Get("BOT_TOKEN")) != "" && strings.TrimSpace(cfg.Get("ADMIN_ID")) != ""
 	if sessionString == "" && !hasBot {
 		fmt.Println("[❌] Cần SESSION_STRING, hoặc BOT_TOKEN + ADMIN_ID để cài qua Helper Bot")
 		os.Exit(1)

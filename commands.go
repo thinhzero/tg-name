@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|l|updatecheck|updateconfirm|updatecancel|loghere|unloghere|logconfig|logtypes|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
+	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|cancel|previewbio|afk|on|ping|whois|speedtest|speetest|speed|sp|l|updatecheck|updateconfirm|updatecancel|loghere|unloghere|logconfig|logtypes|name|setname|basename|city|pause|resume|nameformat|setnameformat|bioformat|setbio|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
 	reHost    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,253}$`)
 	reIPv4    = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
 )
@@ -117,6 +117,13 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 	case "update":
 		engine.Trigger()
 		return cc.edit("🔄 <i>Đã gửi yêu cầu cập nhật profile ngay lập tức...</i>")
+	case "cancel":
+		// Hủy việc đang chờ: tải file, hoặc để trống nếu không có gì chạy.
+		key := "tasks_not_running"
+		if cancelTransfer() {
+			key = "tasks_cancelled"
+		}
+		return cc.edit(t(lang, key))
 	case "updatecheck":
 		go func() {
 			// Userbot không gắn nút inline vào tin của chính nó: token in ra text.
@@ -193,7 +200,7 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 		}
 		engine.Trigger()
 		return cc.edit(fmt.Sprintf("✅ <i>Đã đổi thành phố thành:</i> <b>%s</b>", esc(arg)))
-	case "nameformat":
+	case "nameformat", "setnameformat":
 		if arg == "" {
 			return cc.edit("⚠️ <i>Nhập mẫu. Ví dụ:</i> <code>.nameformat {base_name} | HH:mm - DD/MM/YYYY</code>")
 		}
@@ -202,7 +209,14 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 		}
 		engine.Trigger()
 		return cc.edit(fmt.Sprintf("✅ <i>Đã đổi NAME_FORMAT!</i>\n• <b>Mẫu:</b> <code>%s</code>", esc(arg)))
-	case "bioformat", "bio":
+	case "previewbio":
+		// Luôn là thẻ phân tích; đổi mẫu là việc của .bioformat.
+		return cc.edit(newBioPreviewCard(cc.lang))
+	case "bioformat", "bio", "setbio":
+		// `.bio` không tham số = thẻ phân tích bio (giống bản Python).
+		if arg == "" && cmd == "bio" {
+			return cc.edit(newBioPreviewCard(cc.lang))
+		}
 		if arg == "" {
 			return cc.edit("⚠️ <i>Nhập mẫu. Ví dụ:</i> <code>.bioformat {weather} ⏰ HH:mm</code>")
 		}
@@ -493,11 +507,13 @@ func helpTextFor(lang string, helper bool) string {
 		if lang == "en" {
 			extra = "• <code>.pause</code> / <code>.resume</code>\n" +
 				"• <code>.updaterandom text</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
-				"• <code>.loghere</code> / <code>.unloghere</code>, <code>.logconfig</code> — log panel, AFK + link required\n"
+				"• <code>.loghere</code> / <code>.unloghere</code>, <code>.logconfig</code> — log panel, AFK + link required\n" +
+				"• <code>.previewbio</code>, <code>.updatecheck</code>, <code>.cancel</code>\n"
 		} else {
 			extra = "• <code>.pause</code> / <code>.resume</code>\n" +
 				"• <code>.updaterandom nội dung</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
-				"• <code>.loghere</code> / <code>.unloghere</code>, <code>.logconfig</code> — bảng log, bắt buộc AFK + link\n"
+				"• <code>.loghere</code> / <code>.unloghere</code>, <code>.logconfig</code> — bảng log, bắt buộc AFK + link\n" +
+				"• <code>.previewbio</code>, <code>.updatecheck</code>, <code>.cancel</code>\n"
 		}
 	}
 	if lang == "en" {

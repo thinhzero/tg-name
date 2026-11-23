@@ -554,6 +554,7 @@ func (h *helper) run(ctx context.Context) error {
 			return fmt.Errorf("nạp peers: %w", err)
 		}
 		logf("[🤖] Helper Bot: @%s (ID: %d)", me.Username, me.ID)
+		h.registerCommandHints(ctx, strings.TrimSpace(cfg.Get("SESSION_STRING")) == "")
 		// Sau khi cập nhật tự động, tiến trình thoát và được dựng lại: đây là
 		// lần duy nhất báo được "đã xong", nên gửi ngay khi kết nối.
 		go h.deliverUpdateNotice(cfg.Lang())
@@ -874,6 +875,8 @@ func (h *helper) setLang(u *botUser, lang string) {
 	h.engine.Trigger()
 	u.answer(t(lang, "lang_switched"), true)
 	u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+	// Menu gợi ý có mô tả theo ngôn ngữ, nên phải đặt lại sau khi đổi.
+	h.registerCommandHints(u.ctx, strings.TrimSpace(cfg.Get("SESSION_STRING")) == "")
 }
 
 func (h *helper) toggleEngine(u *botUser, lang string) {
@@ -930,6 +933,7 @@ func (h *helper) handleMessage(u *botUser) {
 	}
 	switch field {
 	case "start", "home":
+		h.registerCommandHints(u.ctx, strings.TrimSpace(cfg.Get("SESSION_STRING")) == "")
 		if strings.TrimSpace(cfg.Get("SESSION_STRING")) == "" {
 			u.reply(h.setupGuide(lang), h.setupKeyboard(lang))
 		} else {
@@ -1003,11 +1007,59 @@ func (h *helper) handleMessage(u *botUser) {
 			u.reply(text, h.mainKeyboard(lang))
 		}(arg)
 	case "name", "setname", "basename":
-		h.setConfigField(u, lang, "BASE_NAME", arg, "⚠️ <i>Vui lòng nhập tên mới. Ví dụ:</i> <code>/setname HzzMonet</code>")
+		if strings.TrimSpace(arg) == "" {
+			h.startDialog(u, dlgName, lang)
+			return
+		}
+		h.setConfigField(u, lang, "BASE_NAME", arg, t(lang, "profile_name_hint"))
 	case "setcity", "city":
-		h.setConfigField(u, lang, "CITY", arg, "⚠️ <i>Vui lòng nhập thành phố mới. Ví dụ:</i> <code>/setcity Ha Noi</code>")
+		if strings.TrimSpace(arg) == "" {
+			h.startDialog(u, dlgCity, lang)
+			return
+		}
+		h.setConfigField(u, lang, "CITY", arg, "⚠️ <i>Ví dụ:</i> <code>/setcity Ha Noi</code>")
 	case "lastfm":
-		h.setConfigField(u, lang, "LASTFM_USERNAME", arg, "🎵 <i>Dùng:</i> <code>/lastfm &lt;username&gt;</code>")
+		if strings.TrimSpace(arg) == "" {
+			h.startDialog(u, dlgLastfmUser, lang)
+			return
+		}
+		// "0"/"none"/"tắt" phải tắt được liên kết, không lưu chuỗi đó làm username.
+		value := arg
+		if zeroWords[strings.ToLower(strings.TrimSpace(arg))] {
+			value = ""
+		}
+		if err := cfg.Set(map[string]string{"LASTFM_USERNAME": value}); err != nil {
+			u.reply(envWriteError(err), h.mainKeyboard(lang))
+			return
+		}
+		h.engine.Trigger()
+		if value == "" {
+			u.reply(chooseLang(lang, "✅ Đã tắt liên kết Last.fm.", "✅ Last.fm unlinked."), h.mainKeyboard(lang))
+			return
+		}
+		u.reply(chooseLang(lang, "✅ Đã kết nối Last.fm: ", "✅ Connected Last.fm: ")+
+			"<code>"+esc(value)+"</code>", h.mainKeyboard(lang))
+	case "nameformat", "setnameformat":
+		if strings.TrimSpace(arg) == "" {
+			h.startDialog(u, dlgFmtName, lang)
+			return
+		}
+		h.saveFormat(u, lang, "NAME_FORMAT", arg)
+	case "bio":
+		// Không tham số: xem thẻ phân tích bio (giống bản Python).
+		if strings.TrimSpace(arg) == "" {
+			u.reply(h.bioPreviewText(lang), h.mainKeyboard(lang))
+			return
+		}
+		h.saveFormat(u, lang, "BIO_FORMAT", arg)
+	case "bioformat", "setbio", "setbioformat":
+		if strings.TrimSpace(arg) == "" {
+			h.startDialog(u, dlgFmtBio, lang)
+			return
+		}
+		h.saveFormat(u, lang, "BIO_FORMAT", arg)
+	case "music", "nowplaying":
+		u.reply(musicTextFor(lang), h.mainKeyboard(lang))
 	case "updaterandom", "lsrandom", "rmrandom":
 		for _, page := range randomCommand(h.engine.names, field, arg, lang) {
 			u.reply(page, h.mainKeyboard(lang))
@@ -1111,4 +1163,53 @@ func (u *botUser) deleteMessage(id int) {
 	_, _ = u.api.MessagesDeleteMessages(u.ctx, &tg.MessagesDeleteMessagesRequest{
 		Revoke: true, ID: []int{id},
 	})
+}
+
+// saveFormat lưu NAME_FORMAT/BIO_FORMAT rồi báo kèm bản xem trước.
+func (h *helper) saveFormat(u *botUser, lang, key, value string) {
+	value = strings.TrimSpace(value)
+	if err := cfg.Set(map[string]string{key: value}); err != nil {
+		u.reply(envWriteError(err), h.mainKeyboard(lang))
+		return
+	}
+	h.engine.Trigger()
+	name, bio := generatePreview()
+	if key == "NAME_FORMAT" {
+		u.reply(tf(lang, "format_name_saved", map[string]string{
+			"format": esc(value), "name": esc(name), "units": fmt.Sprint(textUnits(name)),
+		}), h.mainKeyboard(lang))
+		return
+	}
+	u.reply(tf(lang, "format_bio_saved", map[string]string{
+		"format": esc(value), "bio": esc(bio), "units": fmt.Sprint(textUnits(bio)),
+	}), h.mainKeyboard(lang))
+}
+
+// musicTextFor là nội dung /music: bài đang nghe, hoặc trạng thái chưa kết nối.
+func musicTextFor(lang string) string {
+	user := cfg.Get("LASTFM_USERNAME")
+	if user == "" {
+		return chooseLang(lang,
+			"⚠️ <i>Chưa cấu hình Last.fm! Dùng</i> <code>/lastfm &lt;username&gt;</code> <i>để kết nối.</i>",
+			"⚠️ <i>No Last.fm account yet! Use</i> <code>/lastfm &lt;username&gt;</code> <i>to connect.</i>")
+	}
+	engineRef.mu.Lock()
+	music := engineRef.music
+	engineRef.mu.Unlock()
+	if music.Formatted == "" {
+		return chooseLang(lang,
+			"🎵 <i>Tài khoản Last.fm:</i> <code>"+esc(user)+"</code>\n<i>Chưa có bài nào đang phát.</i>",
+			"🎵 <i>Last.fm account:</i> <code>"+esc(user)+"</code>\n<i>Nothing playing right now.</i>")
+	}
+	status := chooseLang(lang, "Bài gần nhất 🎵", "Last played 🎵")
+	if music.IsPlaying {
+		status = chooseLang(lang, "Đang phát 🎧", "Now playing 🎧")
+	}
+	return "🎵 <b>" + chooseLang(lang, "THÔNG TIN ÂM NHẠC (LAST.FM)", "MUSIC (LAST.FM)") + "</b>\n" +
+		"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n" +
+		"• <b>" + chooseLang(lang, "Trạng thái", "Status") + ":</b> " + status + "\n" +
+		"• <b>" + chooseLang(lang, "Bài hát", "Track") + ":</b> <code>" + esc(music.Track) + "</code>\n" +
+		"• <b>" + chooseLang(lang, "Nghệ sĩ", "Artist") + ":</b> <code>" + esc(music.Artist) + "</code>\n" +
+		"• <b>" + chooseLang(lang, "Tài khoản", "Account") + ":</b> <code>" + esc(user) + "</code>\n" +
+		"• <b>Scrobbles:</b> <code>" + esc(music.Scrobbles) + "</code>"
 }
