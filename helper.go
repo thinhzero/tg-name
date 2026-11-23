@@ -1021,14 +1021,14 @@ func (h *helper) handleMessage(u *botUser) {
 			h.startDialog(u, dlgName, lang)
 			return
 		}
-		h.setConfigField(u, lang, "BASE_NAME", arg, t(lang, "profile_name_hint"))
+		h.saveName(u, lang, arg)
 	case "setcity", "city":
 		if strings.TrimSpace(arg) == "" {
 			h.startDialog(u, dlgCity, lang)
 			return
 		}
 		h.setConfigField(u, lang, "CITY", arg, "⚠️ <i>Ví dụ:</i> <code>/setcity Ha Noi</code>")
-	case "lastfm":
+	case "lastfm", "setlastfm":
 		if strings.TrimSpace(arg) == "" {
 			h.startDialog(u, dlgLastfmUser, lang)
 			return
@@ -1173,6 +1173,24 @@ func (u *botUser) deleteMessage(id int) {
 	_, _ = u.api.MessagesDeleteMessages(u.ctx, &tg.MessagesDeleteMessagesRequest{
 		Revoke: true, ID: []int{id},
 	})
+}
+
+// saveName lưu BASE_NAME rồi báo kèm bản xem trước, giống ô nhập trong dialog.
+func (h *helper) saveName(u *botUser, lang, value string) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		u.reply(t(lang, "profile_name_hint"), h.mainKeyboard(lang))
+		return
+	}
+	if err := cfg.Set(map[string]string{"BASE_NAME": value}); err != nil {
+		u.reply(envWriteError(err), h.mainKeyboard(lang))
+		return
+	}
+	h.engine.Trigger()
+	name, _ := generatePreview()
+	u.reply(tf(lang, "name_saved", map[string]string{
+		"name": esc(value), "preview": esc(name), "units": fmt.Sprint(textUnits(name)),
+	}), h.mainKeyboard(lang))
 }
 
 // saveFormat lưu NAME_FORMAT/BIO_FORMAT rồi báo kèm bản xem trước.
