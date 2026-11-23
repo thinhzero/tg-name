@@ -2,7 +2,10 @@ module tgname
 
 go 1.25.0
 
-require github.com/gotd/td v0.166.1
+require (
+	github.com/gotd/td v0.166.1
+	golang.org/x/net v0.57.0
+)
 
 require (
 	github.com/andybalholm/brotli v1.2.1 // indirect
@@ -37,7 +40,6 @@ require (
 	golang.org/x/crypto v0.54.0 // indirect
 	golang.org/x/exp v0.0.0-20230725093048-515e97ebf090 // indirect
 	golang.org/x/mod v0.38.0 // indirect
-	golang.org/x/net v0.57.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.40.0 // indirect

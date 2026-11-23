@@ -763,6 +763,14 @@ func (h *helper) handleMessage(u *botUser) {
 			}
 			u.reply(msg, h.mainKeyboard(lang))
 		}(arg)
+	case "whois":
+		if strings.TrimSpace(arg) == "" {
+			u.reply(t(lang, "lookup_whois_usage"), h.mainKeyboard(lang))
+			return
+		}
+		go func(text string) {
+			u.reply(whoisText(text, lang), h.mainKeyboard(lang))
+		}(arg)
 	case "name", "setname", "basename":
 		h.setConfigField(u, lang, "BASE_NAME", arg, "⚠️ <i>Vui lòng nhập tên mới. Ví dụ:</i> <code>/setname HzzMonet</code>")
 	case "setcity", "city":

@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
+	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
 	reHost    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,253}$`)
 	reIPv4    = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
 )
@@ -211,20 +211,14 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 		return cc.edit(t(lang, "afk_disabled"))
 	case "ping":
 		return cc.edit(cc.pingText(arg))
-	case "shell":
+	case "whois":
 		if strings.TrimSpace(arg) == "" {
-			return cc.edit(t(lang, "shell_usage"))
+			return cc.edit(t(lang, "lookup_whois_usage"))
 		}
-		// Chạy nền rồi sửa tin nhắn, để lệnh dài không chặn update khác.
 		go func(text string) {
-			result, err := runShell(text)
-			if err != nil {
-				_ = cc.editFunc(t(lang, err.Error()))
-				return
-			}
-			_ = cc.editFunc(formatShellResult(result, lang))
+			_ = cc.editFunc(whoisText(text, lang))
 		}(arg)
-		return cc.edit(t(lang, "shell_running"))
+		return cc.edit(t(lang, "lookup_working"))
 	case "updaterandom":
 		if arg == "" {
 			return cc.edit("⚠️ <i>Nhập nội dung cần thêm.</i>")
@@ -421,6 +415,10 @@ func helpTextFor(lang string, helper bool) string {
 			shellLine = "• <code>/shell &lt;lệnh&gt;</code> — lệnh Linux/Termux bất kỳ, chỉ admin (30 giây)\n"
 		}
 	}
+	whoisLine := "• <code>" + p + "whois example.com</code> — tra tên miền (RDAP)\n"
+	if lang == "en" {
+		whoisLine = "• <code>" + p + "whois example.com</code> — domain lookup (RDAP)\n"
+	}
 	// Lệnh chỉ có trên userbot: pause/resume và quản lý random.
 	extra := ""
 	if !helper {
@@ -443,6 +441,7 @@ func helpTextFor(lang string, helper bool) string {
 			"• <code>" + p + "lastfm user</code> — connect Last.fm\n" +
 			"• <code>" + p + "afk 30s sleeping</code> / <code>" + p + "on</code>\n" +
 			shellLine + extra +
+			whoisLine +
 			"• <code>" + p + "ping [host]</code> — latency, IP hidden\n" +
 			"• <code>" + p + "preview</code>, <code>" + p + "weather</code>, <code>" + p + "lang en|vi</code>"
 	}
@@ -456,6 +455,7 @@ func helpTextFor(lang string, helper bool) string {
 		"• <code>" + p + "lastfm user</code> — kết nối Last.fm\n" +
 		"• <code>" + p + "afk 30s đi ngủ</code> / <code>" + p + "on</code>\n" +
 		shellLine + extra +
+		whoisLine +
 		"• <code>" + p + "ping [host]</code> — độ trễ, ẩn IP\n" +
 		"• <code>" + p + "preview</code>, <code>" + p + "weather</code>, <code>" + p + "lang en|vi</code>"
 }
