@@ -116,7 +116,13 @@ func stripControl(text string) string {
 	return b.String()
 }
 
+// runShell chạy lệnh với timeout mặc định 30 giây.
 func runShell(command string) (shellResult, error) {
+	return runShellTimeout(command, shellTimeout)
+}
+
+// runShellTimeout cho phép lệnh dài hơn (speedtest cần tới 120 giây).
+func runShellTimeout(command string, timeout time.Duration) (shellResult, error) {
 	if !isLinuxOrAndroid() {
 		return shellResult{}, shellError{"shell_linux_only"}
 	}
@@ -138,7 +144,7 @@ func runShell(command string) (shellResult, error) {
 	}
 
 	secrets := shellSecrets()
-	ctx, cancel := context.WithTimeout(context.Background(), shellTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	cmd := exec.Command(shellPath, "-c", command)

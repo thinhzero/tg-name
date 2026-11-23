@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
+	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
 	reHost    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,253}$`)
 	reIPv4    = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
 )
@@ -219,6 +219,11 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 			_ = cc.editFunc(whoisText(text, lang))
 		}(arg)
 		return cc.edit(t(lang, "lookup_working"))
+	case "speedtest", "speetest", "speed", "sp":
+		go func() {
+			_ = cc.editFunc(speedtestText(lang))
+		}()
+		return cc.edit(t(lang, "speed_running"))
 	case "updaterandom":
 		if arg == "" {
 			return cc.edit("⚠️ <i>Nhập nội dung cần thêm.</i>")
@@ -416,8 +421,10 @@ func helpTextFor(lang string, helper bool) string {
 		}
 	}
 	whoisLine := "• <code>" + p + "whois example.com</code> — tra tên miền (RDAP)\n"
+	speedLine := "• <code>" + p + "sp</code> / <code>" + p + "speedtest</code> — đo mạng, ẩn IP\n"
 	if lang == "en" {
 		whoisLine = "• <code>" + p + "whois example.com</code> — domain lookup (RDAP)\n"
+		speedLine = "• <code>" + p + "sp</code> / <code>" + p + "speedtest</code> — speed test, IP hidden\n"
 	}
 	// Lệnh chỉ có trên userbot: pause/resume và quản lý random.
 	extra := ""
@@ -441,7 +448,7 @@ func helpTextFor(lang string, helper bool) string {
 			"• <code>" + p + "lastfm user</code> — connect Last.fm\n" +
 			"• <code>" + p + "afk 30s sleeping</code> / <code>" + p + "on</code>\n" +
 			shellLine + extra +
-			whoisLine +
+			whoisLine + speedLine +
 			"• <code>" + p + "ping [host]</code> — latency, IP hidden\n" +
 			"• <code>" + p + "preview</code>, <code>" + p + "weather</code>, <code>" + p + "lang en|vi</code>"
 	}
@@ -455,7 +462,7 @@ func helpTextFor(lang string, helper bool) string {
 		"• <code>" + p + "lastfm user</code> — kết nối Last.fm\n" +
 		"• <code>" + p + "afk 30s đi ngủ</code> / <code>" + p + "on</code>\n" +
 		shellLine + extra +
-		whoisLine +
+		whoisLine + speedLine +
 		"• <code>" + p + "ping [host]</code> — độ trễ, ẩn IP\n" +
 		"• <code>" + p + "preview</code>, <code>" + p + "weather</code>, <code>" + p + "lang en|vi</code>"
 }

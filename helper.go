@@ -746,6 +746,11 @@ func (h *helper) handleMessage(u *botUser) {
 		u.reply(t(lang, "afk_disabled"), nil)
 	case "ping":
 		u.reply(pingTextFor(lang, arg), h.mainKeyboard(lang))
+	case "speedtest", "speetest", "speed", "sp":
+		u.reply(t(lang, "speed_running"), h.mainKeyboard(lang))
+		go func() {
+			u.reply(speedtestText(lang), h.mainKeyboard(lang))
+		}()
 	case "shell":
 		if strings.TrimSpace(arg) == "" {
 			u.reply(t(lang, "shell_usage"), h.mainKeyboard(lang))
