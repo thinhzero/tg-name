@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -18,7 +19,7 @@ import (
 )
 
 var (
-	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|l|loghere|unloghere|logconfig|logtypes|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
+	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|l|updatecheck|updateconfirm|updatecancel|loghere|unloghere|logconfig|logtypes|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
 	reHost    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,253}$`)
 	reIPv4    = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
 )
@@ -116,6 +117,39 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 	case "update":
 		engine.Trigger()
 		return cc.edit("🔄 <i>Đã gửi yêu cầu cập nhật profile ngay lập tức...</i>")
+	case "updatecheck":
+		go func() {
+			// Userbot không gắn nút inline vào tin của chính nó: token in ra text.
+			text, _ := updateCheckText(lang, true)
+			_ = cc.editFunc(text)
+		}()
+		return cc.edit(t(lang, "self_update_checking"))
+	case "updateconfirm", "updatecancel":
+		confirm := cmd == "updateconfirm"
+		plan := consumeUpdateToken(strings.TrimSpace(arg))
+		if plan == nil {
+			return cc.edit(t(lang, "self_update_expired"))
+		}
+		if !confirm {
+			cancelUpdate()
+			return cc.edit(t(lang, "self_update_cancelled"))
+		}
+		go func() {
+			snapshot, err := updateApply(plan, func(key string) { _ = cc.editFunc(t(lang, key)) })
+			if err != nil {
+				_ = cc.editFunc(updateErrorText(err, lang))
+				return
+			}
+			_ = cc.editFunc(tf(lang, "self_update_restarting", map[string]string{
+				"old": plan.Current[:7], "new": plan.Latest[:7], "snapshot": esc(snapshot),
+			}))
+			if err := writePendingUpdate(plan, snapshot); err != nil {
+				logf("[⚠️] Không ghi được thông báo cập nhật: %v", err)
+			}
+			time.Sleep(1500 * time.Millisecond)
+			os.Exit(0)
+		}()
+		return cc.edit(t(lang, "self_update_downloading"))
 	case "pause":
 		engine.SetPaused(true)
 		return cc.edit("⏸️ <i>Đã tạm dừng tự động cập nhật profile!</i>")

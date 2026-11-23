@@ -82,9 +82,12 @@ func (h *helper) handleLoginInput(u *botUser, lang string) bool {
 		h.sendLoginCode(u, lang, phone)
 		return true
 	case loginCode:
+		// OTP/2FA là bí mật: xoá tin của admin ngay sau khi đọc.
+		u.deleteSelf()
 		h.submitLoginCode(u, lang, u.text)
 		return true
 	case loginPassword:
+		u.deleteSelf()
 		h.submitLoginPassword(u, lang, u.text)
 		return true
 	}

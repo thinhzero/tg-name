@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -553,6 +554,9 @@ func (h *helper) run(ctx context.Context) error {
 			return fmt.Errorf("nạp peers: %w", err)
 		}
 		logf("[🤖] Helper Bot: @%s (ID: %d)", me.Username, me.ID)
+		// Sau khi cập nhật tự động, tiến trình thoát và được dựng lại: đây là
+		// lần duy nhất báo được "đã xong", nên gửi ngay khi kết nối.
+		go h.deliverUpdateNotice(cfg.Lang())
 		<-ctx.Done()
 		return nil
 	})
@@ -635,6 +639,39 @@ func (h *helper) handleAction(u *botUser) {
 				{"✅ " + chooseLang(lang, "Xóa", "Delete"), "random_confirm_remove:" + id},
 				{"❌ " + chooseLang(lang, "Hủy", "Cancel"), "menu_random"},
 			}))
+		u.answer("", false)
+		return
+	}
+	if strings.HasPrefix(u.data, "updateconfirm:") {
+		plan := consumeUpdateToken(strings.TrimPrefix(u.data, "updateconfirm:"))
+		if plan == nil {
+			u.edit(t(lang, "self_update_expired"), nil)
+			u.answer("", false)
+			return
+		}
+		u.answer("", false)
+		go func() {
+			snapshot, err := updateApply(plan, func(key string) { u.edit(t(lang, key), nil) })
+			if err != nil {
+				u.edit(updateErrorText(err, lang), nil)
+				return
+			}
+			u.edit(tf(lang, "self_update_restarting", map[string]string{
+				"old": plan.Current[:7], "new": plan.Latest[:7], "snapshot": esc(snapshot),
+			}), nil)
+			// Ghi lại cặp commit để lần khởi động sau báo được "đã xong".
+			if err := writePendingUpdate(plan, snapshot); err != nil {
+				logf("[⚠️] Không ghi được thông báo cập nhật: %v", err)
+			}
+			// Thoát để supervisor dựng lại binary mới; run.sh build lại trước khi chạy.
+			time.Sleep(1500 * time.Millisecond)
+			os.Exit(0)
+		}()
+		return
+	}
+	if strings.HasPrefix(u.data, "updatecancel:") {
+		consumeUpdateToken(strings.TrimPrefix(u.data, "updatecancel:"))
+		u.edit(t(lang, "self_update_cancelled"), nil)
 		u.answer("", false)
 		return
 	}
@@ -742,6 +779,12 @@ func (h *helper) handleAction(u *botUser) {
 		}
 		h.engine.Trigger()
 		u.answer(map[bool]string{true: "Updating now...", false: "🔄 Đã kích hoạt cập nhật ngay..."}[lang == "en"], false)
+	case "updatecheck":
+		u.answer("", false)
+		go func() {
+			text, kb := updateCheckText(lang, false)
+			u.edit(text, kb)
+		}()
 	case "toggle_engine":
 		h.toggleEngine(u, lang)
 	case "toggle_pause":
@@ -765,6 +808,9 @@ func (h *helper) handleAction(u *botUser) {
 		u.answer("", false)
 	case "tool_ping":
 		u.edit(pingTextFor(lang, ""), h.mainKeyboard(lang))
+		u.answer("", false)
+	case "weather_card":
+		u.edit(h.weatherCard(lang), h.mainKeyboard(lang))
 		u.answer("", false)
 	case "menu_random":
 		// data "menu_random" hoặc "menu_random:<page>"
@@ -1032,4 +1078,37 @@ func splitCommand(text string) (string, string) {
 		field = field[:at]
 	}
 	return strings.ToLower(field), strings.TrimSpace(rest)
+}
+
+// sendToAdmin gửi tin cho admin ngoài ngữ cảnh một update (ví dụ thông báo
+// hoàn tất cập nhật ngay sau khi khởi động lại).
+func (h *helper) sendToAdmin(text string) {
+	if h.api == nil || h.admin == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	peer, err := h.peers.ResolveUserID(ctx, h.admin)
+	if err != nil {
+		logf("[⚠️] Không tìm được admin %d: %v", h.admin, err)
+		return
+	}
+	if _, err := sendHTML(ctx, h.api, peer.InputPeer(), text, 0); err != nil {
+		logf("[⚠️] Không gửi được thông báo cho admin: %v", err)
+	}
+}
+
+// deleteSelf xoá tin nhắn vừa nhận (tin chứa OTP, API key). Không xoá được thì
+// bỏ qua: quyền xoá tin cũ có thể không có trong chat riêng với bot.
+func (u *botUser) deleteSelf() {
+	u.deleteMessage(u.msgID)
+}
+
+func (u *botUser) deleteMessage(id int) {
+	if u.api == nil || id == 0 {
+		return
+	}
+	_, _ = u.api.MessagesDeleteMessages(u.ctx, &tg.MessagesDeleteMessagesRequest{
+		Revoke: true, ID: []int{id},
+	})
 }

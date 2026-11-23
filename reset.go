@@ -150,6 +150,13 @@ func (h *helper) confirmReset(u *botUser, lang, token string) {
 		return
 	}
 	u.answer(chooseLang(lang, "Đang đặt lại cấu hình...", "Resetting..."), false)
+	// Reset ghi .env và xoá session; chạy xen giữa lúc self-update đổi code thì
+	// không còn biết trạng thái cuối là gì.
+	if isUpdating() {
+		u.edit(chooseLang(lang, "⏳ Đang cập nhật code, thử lại sau.",
+			"⏳ Update in progress, retry after it finishes."), h.settingsKeyboard(lang))
+		return
+	}
 	if err := applyConfigReset(); err != nil {
 		u.edit("❌ <i>Reset chưa hoàn tất:</i> <code>"+esc(err.Error())+"</code>", h.settingsKeyboard(lang))
 		return

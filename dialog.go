@@ -232,6 +232,11 @@ func (h *helper) handleDialogInput(u *botUser, lang string) bool {
 		return false
 	}
 	text := strings.TrimSpace(u.text)
+	// Bước nhập bí mật (API key, Last.fm key): xoá tin vừa gửi, kể cả khi sai
+	// định dạng, vì nội dung đã lộ trong lịch sử chat.
+	if step == dlgWeather || step == dlgLastfmKey || step == dlgAPIHash || step == dlgAPIID {
+		u.deleteSelf()
+	}
 	// Bắt đầu bằng "/" là lệnh, không phải dữ liệu nhập: đóng hội thoại và để
 	// lệnh chạy bình thường.
 	if strings.HasPrefix(text, "/") {
