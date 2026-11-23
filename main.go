@@ -44,8 +44,9 @@ func main() {
 		os.Exit(1)
 	}
 	sessionString := strings.TrimSpace(cfg.Get("SESSION_STRING"))
-	if sessionString == "" {
-		fmt.Println("[❌] Cần SESSION_STRING trong .env (đăng nhập bằng bản Python trước)")
+	hasBot := strings.TrimSpace(cfg.Get("BOT_TOKEN")) != "" && strings.TrimSpace(cfg.Get("ADMIN_ID")) != ""
+	if sessionString == "" && !hasBot {
+		fmt.Println("[❌] Cần SESSION_STRING, hoặc BOT_TOKEN + ADMIN_ID để cài qua Helper Bot")
 		os.Exit(1)
 	}
 
@@ -54,6 +55,27 @@ func main() {
 
 	engine := NewEngine()
 	engine.names = &RandomNames{path: filepath.Join(root, "name.txt")}
+	engineRef = engine
+
+	// Helper Bot chạy song song, dựng lại độc lập: bot lỗi không được kéo
+	// userbot chết theo và ngược lại.
+	if hasBot {
+		go func() {
+			h := newHelper(engine)
+			if err := runForever(ctx, h.run); err != nil {
+				logf("[❌] Helper Bot dừng: %v", err)
+			}
+		}()
+	} else {
+		logf("[ℹ️] Không có BOT_TOKEN/ADMIN_ID: chỉ chạy userbot.")
+	}
+
+	if sessionString == "" {
+		// Chưa đăng nhập: Helper Bot lo phần cài đặt, userbot chờ.
+		logf("[ℹ️] Chưa có SESSION_STRING: chỉ chạy Helper Bot.")
+		<-ctx.Done()
+		return
+	}
 
 	// client.Run chỉ dùng một lần, nên mỗi lần rớt mạng phải dựng client mới.
 	err := runForever(ctx, func(ctx context.Context) error {

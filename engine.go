@@ -17,6 +17,8 @@ import (
 var (
 	cfg   *Config
 	logMu sync.Mutex
+	// engineRef là engine đang chạy, để preview đọc thời tiết/nhạc hiện tại.
+	engineRef *Engine
 )
 
 func logf(format string, args ...any) {

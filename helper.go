@@ -1,0 +1,793 @@
+package main
+
+// Helper Bot trên BotFather: bảng điều khiển có nút bấm, dùng chung .env với
+// userbot nên không cần đăng nhập lại. Chỉ admin (ADMIN_ID) điều khiển được.
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/gotd/td/telegram"
+	"github.com/gotd/td/telegram/auth"
+	"github.com/gotd/td/telegram/message/markup"
+	"github.com/gotd/td/telegram/peers"
+	"github.com/gotd/td/tg"
+)
+
+// btn là một nút inline: nhãn + callback data.
+type btn struct {
+	text string
+	data string
+}
+
+func rows(items ...[]btn) []tg.KeyboardInlineButtonRow {
+	out := make([]tg.KeyboardInlineButtonRow, 0, len(items))
+	for _, row := range items {
+		if len(row) == 0 {
+			continue
+		}
+		buttons := make([]tg.KeyboardInlineButton, 0, len(row))
+		for _, item := range row {
+			buttons = append(buttons, markup.Callback(item.text, []byte(item.data)))
+		}
+		out = append(out, markup.InlineButtonRow(buttons...))
+	}
+	return out
+}
+
+func keyboard(rowsIn ...[]btn) tg.ReplyMarkupClass {
+	return markup.InlineKeyboard(rows(rowsIn...)...)
+}
+
+var homeRow = []btn{{"🏠 Home", "main_menu"}}
+
+func (h *helper) lang() string { return cfg.Lang() }
+
+// mainKeyboard là menu chính, trạng thái nút phụ thuộc engine đang chạy hay dừng.
+func (h *helper) mainKeyboard(lang string) tg.ReplyMarkupClass {
+	h.engine.mu.Lock()
+	running := h.engine.running
+	paused := h.engine.paused
+	h.engine.mu.Unlock()
+
+	runBtn := btn{text: t(lang, "btn_start_updater"), data: "toggle_engine"}
+	if running {
+		runBtn.text = t(lang, "btn_stop_updater")
+	}
+	pauseBtn := btn{text: t(lang, "btn_pause"), data: "toggle_pause"}
+	if paused {
+		pauseBtn.text = t(lang, "btn_resume")
+	}
+	ping := "🏓 Ping · ẩn IP"
+	check := t(lang, "btn_check_updates")
+	setup := "🛠 Cài đặt từng bước"
+	if lang == "en" {
+		ping = "🏓 Ping · IP hidden"
+		setup = "🛠 Setup wizard"
+	}
+	return keyboard(
+		[]btn{
+			{t(lang, "btn_update_now"), "update_now"},
+			{t(lang, "btn_preview_profile"), "preview"},
+		},
+		[]btn{
+			{t(lang, "btn_preview_bio"), "preview_bio"},
+			{t(lang, "btn_weather_card"), "weather_card"},
+		},
+		[]btn{runBtn, pauseBtn},
+		[]btn{
+			{t(lang, "btn_settings"), "menu_settings"},
+			{t(lang, "btn_language"), "menu_language"},
+		},
+		[]btn{
+			{t(lang, "btn_status"), "status"},
+			{t(lang, "btn_help"), "help"},
+		},
+		[]btn{{ping, "tool_ping"}, {check, "updatecheck"}},
+		[]btn{{setup, "menu_setup"}, {"🎲 Random", "menu_random"}},
+	)
+}
+
+// settingsKeyboard giữ đúng thứ tự nút của bản Python; autostart đọc trạng thái
+// từ đĩa nên vẽ lại menu mỗi lần bấm là chấp nhận được.
+func (h *helper) settingsKeyboard(lang string) tg.ReplyMarkupClass {
+	loginLabel := t(lang, "btn_login_account")
+	if strings.TrimSpace(cfg.Get("SESSION_STRING")) != "" {
+		loginLabel = t(lang, "btn_change_account")
+	}
+	lastfm := "➕"
+	if cfg.Get("LASTFM_USERNAME") != "" {
+		lastfm = "✔"
+	}
+	boot := "➕"
+	if autostartStatus() != "" {
+		boot = "✔"
+	}
+	resetLabel := "🧹 Đặt lại cấu hình"
+	if lang == "en" {
+		resetLabel = "🧹 Reset settings"
+	}
+	return keyboard(
+		[]btn{{loginLabel, "setup_login"}},
+		[]btn{
+			{t(lang, "btn_set_name"), "setup_name"},
+			{t(lang, "btn_set_city"), "setup_city"},
+		},
+		[]btn{
+			{"🎵 Last.fm (" + lastfm + ")", "setup_lastfm"},
+			{"🔑 Last.fm API key", "setup_lastfm_key"},
+		},
+		[]btn{
+			{t(lang, "btn_set_weather"), "setup_weather"},
+			{"🎲 Random", "menu_random"},
+		},
+		[]btn{
+			{t(lang, "btn_set_timezone"), "setup_timezone"},
+			{t(lang, "btn_set_api_creds"), "setup_api_creds"},
+		},
+		[]btn{
+			{t(lang, "btn_set_format"), "setup_format"},
+			{t(lang, "btn_language"), "menu_language"},
+		},
+		[]btn{{fmt.Sprintf("%s (%s)", t(lang, "btn_autostart"), boot), "toggle_autostart"}},
+		[]btn{{t(lang, "btn_check_updates"), "updatecheck"}},
+		[]btn{{resetLabel, "reset_request"}},
+		homeRow,
+	)
+}
+
+func (h *helper) languageKeyboard(lang string) tg.ReplyMarkupClass {
+	viCheck, enCheck := "", ""
+	if lang == "vi" {
+		viCheck = " ✔"
+	} else {
+		enCheck = " ✔"
+	}
+	return keyboard(
+		[]btn{{"🇻🇳 Tiếng Việt" + viCheck, "set_lang_vi"}, {"🇬🇧 English" + enCheck, "set_lang_en"}},
+		homeRow,
+	)
+}
+
+func (h *helper) timezoneKeyboard() tg.ReplyMarkupClass {
+	return keyboard(
+		[]btn{{"🇻🇳 Việt Nam (Asia/Ho_Chi_Minh)", "tz_Asia/Ho_Chi_Minh"}},
+		[]btn{{"🇹🇭 Thái Lan (Asia/Bangkok)", "tz_Asia/Bangkok"}},
+		[]btn{{"🇯🇵 Nhật Bản (Asia/Tokyo)", "tz_Asia/Tokyo"}},
+		[]btn{{"🌐 Tự nhập múi giờ khác", "tz_custom"}},
+		[]btn{{"⬅️ Quay lại", "menu_settings"}},
+	)
+}
+
+func (h *helper) setupKeyboard(lang string) tg.ReplyMarkupClass {
+	step2 := "2️⃣ Đăng nhập Telegram"
+	if lang == "en" {
+		step2 = "2️⃣ Telegram login"
+	}
+	return keyboard(
+		[]btn{{"1️⃣ API_ID / API_HASH", "setup_api_creds"}},
+		[]btn{{step2, "setup_login"}},
+		[]btn{
+			{"3️⃣ Tên hiển thị", "setup_name"},
+			{"🕒 Múi giờ", "setup_timezone"},
+		},
+		[]btn{{"🎨 Mẫu tên / Bio", "setup_format"}},
+		[]btn{
+			{"🌤 Thành phố", "setup_city"},
+			{"🌐 Ngôn ngữ", "menu_language"},
+		},
+		[]btn{
+			{"▶️ Chạy / Dừng", "toggle_engine"},
+			{"⚙️ Cài đặt khác", "menu_settings"},
+		},
+		homeRow,
+	)
+}
+
+// dashboard là màn hình chính: trạng thái, tài khoản, tên/bio hiện tại.
+func (h *helper) dashboard(lang string) string {
+	e := h.engine
+	e.mu.Lock()
+	running, paused := e.running, e.paused
+	acc, accID := e.accountName, e.accountID
+	name, bio := e.currentName, e.currentBio
+	lastUpdate, lastError, count := e.lastUpdate, e.lastError, e.updateCount
+	music := e.music.Formatted
+	weather := e.weather.Full
+	e.mu.Unlock()
+
+	status := t(lang, "status_stopped")
+	if running {
+		status = t(lang, "status_running")
+	}
+	if paused {
+		status = t(lang, "status_paused")
+	}
+
+	accountText := t(lang, "not_logged_in")
+	if accID != 0 {
+		accountText = fmt.Sprintf("%s (ID: <code>%d</code>)", esc(acc), accID)
+	}
+	hasSession := t(lang, "no_session")
+	if strings.TrimSpace(cfg.Get("SESSION_STRING")) != "" {
+		hasSession = t(lang, "has_session")
+	}
+	musicLine := ""
+	if music != "" {
+		musicLine = fmt.Sprintf("%s %s\n", t(lang, "field_music"), esc(music))
+	}
+	weatherDisplay := weather
+	if weatherDisplay == "" {
+		weatherDisplay = t(lang, "no_info")
+	}
+	langDisplay := "Tiếng Việt 🇻🇳"
+	if lang == "en" {
+		langDisplay = "English 🇬🇧"
+	}
+	lastUpdateText := lastUpdate
+	if lastUpdateText == "" {
+		lastUpdateText = t(lang, "not_updated")
+	}
+
+	var b strings.Builder
+	b.WriteString(t(lang, "dashboard_title") + "\n")
+	b.WriteString("━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
+	fmt.Fprintf(&b, "%s %s\n", t(lang, "field_status"), status)
+	fmt.Fprintf(&b, "%s %s (%s)\n", t(lang, "field_account"), accountText, hasSession)
+	fmt.Fprintf(&b, "%s <code>%s</code>\n", t(lang, "field_current_name"), esc(orDefault(name, t(lang, "not_updated"))))
+	fmt.Fprintf(&b, "%s <code>%s</code>\n", t(lang, "field_current_bio"), esc(orDefault(bio, t(lang, "not_updated"))))
+	b.WriteString(musicLine)
+	fmt.Fprintf(&b, "%s %s\n", t(lang, "field_weather"), esc(weatherDisplay))
+	fmt.Fprintf(&b, "%s <code>%s</code>\n", t(lang, "field_base_name"), esc(cfg.Get("BASE_NAME")))
+	fmt.Fprintf(&b, "%s <code>%s</code>\n", t(lang, "field_city"), esc(cfg.Get("CITY")))
+	fmt.Fprintf(&b, "%s <code>%s</code>\n", t(lang, "field_timezone"), esc(cfg.Get("TIMEZONE")))
+	fmt.Fprintf(&b, "%s <code>%s</code> (/lang)\n", t(lang, "field_language"), esc(langDisplay))
+	fmt.Fprintf(&b, "%s <code>%s</code> (%s: %d)\n", t(lang, "field_last_update"),
+		esc(lastUpdateText), t(lang, "field_total_updates"), count)
+	if lastError != "" {
+		fmt.Fprintf(&b, "%s <code>%s</code>\n", t(lang, "field_last_error"), esc(lastError))
+	}
+	return b.String()
+}
+
+func (h *helper) settingsText(lang string) string {
+	hasSession := "✘ Chưa có (Cần đăng nhập)"
+	if strings.TrimSpace(cfg.Get("SESSION_STRING")) != "" {
+		hasSession = "✔ Đã cấu hình"
+	}
+	weather := "✔ wttr.in (Tự động miễn phí)"
+	if cfg.Get("WEATHER_API") != "" {
+		weather = "✔ OpenWeatherMap API"
+	}
+	lastfm := orDefault(cfg.Get("LASTFM_USERNAME"), "Chưa cấu hình")
+
+	if lang == "en" {
+		return fmt.Sprintf(
+			"⚙️ <b>SYSTEM CONFIGURATION & SETTINGS</b>\n"+
+				"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"+
+				"• <b>Telegram Account:</b> %s\n"+
+				"• <b>API_ID:</b> %s\n"+
+				"• <b>API_HASH:</b> %s\n"+
+				"• <b>Fixed Name (BASE_NAME):</b> <code>%s</code>\n"+
+				"• <b>Last.fm Username:</b> <code>%s</code>\n"+
+				"• <b>City:</b> <code>%s</code>\n"+
+				"• <b>Weather Source:</b> %s\n"+
+				"• <b>Timezone:</b> <code>%s</code>\n"+
+				"• <b>Language:</b> <code>English 🇬🇧</code> (/lang)\n"+
+				"• <b>NAME_FORMAT:</b> <code>%s</code>\n"+
+				"• <b>BIO_FORMAT:</b> <code>%s</code>\n\n%s\n\n<i>Tap an option below to configure:</i>",
+			secretStatus("SESSION_STRING"), secretStatus("API_ID"), secretStatus("API_HASH"),
+			esc(cfg.Get("BASE_NAME")), esc(lastfm), esc(cfg.Get("CITY")), weather,
+			esc(cfg.Get("TIMEZONE")), esc(cfg.Get("NAME_FORMAT")), esc(cfg.Get("BIO_FORMAT")),
+			t(lang, "profile_name_hint"),
+		)
+	}
+	return fmt.Sprintf(
+		"⚙️ <b>CÀI ĐẶT & CẤU HÌNH HỆ THỐNG</b>\n"+
+			"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"+
+			"• <b>Tài khoản Telegram:</b> %s\n"+
+			"• <b>API_ID:</b> %s\n"+
+			"• <b>API_HASH:</b> %s\n"+
+			"• <b>Tên hiển thị cố định:</b> <code>%s</code>\n"+
+			"• <b>Tài khoản Last.fm:</b> <code>%s</code>\n"+
+			"• <b>Tỉnh / Thành phố:</b> <code>%s</code>\n"+
+			"• <b>Nguồn Thời tiết:</b> %s\n"+
+			"• <b>Múi giờ:</b> <code>%s</code>\n"+
+			"• <b>Ngôn ngữ:</b> <code>Tiếng Việt 🇻🇳</code> (/lang)\n"+
+			"• <b>Định dạng Tên:</b> <code>%s</code>\n"+
+			"• <b>Định dạng Bio:</b> <code>%s</code>\n\n%s\n\n<i>Bấm vào một mục bên dưới để cấu hình:</i>",
+		hasSession, secretStatus("API_ID"), secretStatus("API_HASH"),
+		esc(cfg.Get("BASE_NAME")), esc(lastfm), esc(cfg.Get("CITY")), weather,
+		esc(cfg.Get("TIMEZONE")), esc(cfg.Get("NAME_FORMAT")), esc(cfg.Get("BIO_FORMAT")),
+		t(lang, "profile_name_hint"),
+	)
+}
+
+// secretStatus chỉ cho biết đã cấu hình hay chưa, không lộ giá trị ra chat.
+func secretStatus(key string) string {
+	if strings.TrimSpace(cfg.Get(key)) != "" {
+		return "✔ Đã cấu hình"
+	}
+	return "✘ Chưa có"
+}
+
+func (h *helper) setupGuide(lang string) string {
+	apiOK := cfg.Get("API_ID") != "" && cfg.Get("API_HASH") != ""
+	h.engine.mu.Lock()
+	running := h.engine.running
+	h.engine.mu.Unlock()
+	loginOK := strings.TrimSpace(cfg.Get("SESSION_STRING")) != "" || running
+	mark := func(ok bool) string {
+		if ok {
+			return "✅"
+		}
+		return "⬜"
+	}
+	name, zone := esc(cfg.Get("BASE_NAME")), esc(cfg.Get("TIMEZONE"))
+
+	if lang == "en" {
+		return fmt.Sprintf(
+			"🛠 <b>SET UP YOUR USERBOT</b>\n\n"+
+				"%s 1. Your Telegram API credentials\n"+
+				"%s 2. Telegram account login\n"+
+				"• Display name: <code>%s</code>\n• Timezone: <code>%s</code>\n\n"+
+				"Choose <b>Telegram login</b>, then send your phone number, login code and 2FA password if required. "+
+				"The session is saved automatically; ADMIN_ID stays the value from .env.\n"+
+				"Next choose your name, timezone and format with the buttons.",
+			mark(apiOK), mark(loginOK), name, zone,
+		)
+	}
+	return fmt.Sprintf(
+		"🛠 <b>CÀI ĐẶT USERBOT CỦA BẠN</b>\n\n"+
+			"%s 1. API Telegram riêng\n"+
+			"%s 2. Đăng nhập tài khoản Telegram\n"+
+			"• Tên cố định: <code>%s</code>\n• Múi giờ: <code>%s</code>\n\n"+
+			"Bấm <b>Đăng nhập Telegram</b>, nhập số điện thoại, mã xác nhận và mật khẩu 2FA nếu có. "+
+			"Bot tự lưu session; ADMIN_ID vẫn giữ đúng giá trị trong .env.\n"+
+			"Sau đó chọn tên, múi giờ và mẫu hiển thị bằng các nút bên dưới.",
+		mark(apiOK), mark(loginOK), name, zone,
+	)
+}
+
+// previewText hiển thị tên/bio sẽ áp dụng, kèm số đơn vị UTF-16 của Telegram.
+func (h *helper) previewText(lang string) string {
+	e := h.engine
+	e.mu.Lock()
+	name, bio, weather, music := e.currentName, e.currentBio, e.weather, e.music
+	e.mu.Unlock()
+
+	first, last, bioText := previewParts(name, bio, weather, music)
+	en := lang == "en"
+	title, firstLabel, lastLabel := "XEM TRƯỚC PROFILE", "Tên", "Họ · hậu tố"
+	if en {
+		title, firstLabel, lastLabel = "PROFILE PREVIEW", "First name", "Last name · suffix"
+	}
+	lastShown := last
+	if lastShown == "" {
+		lastShown = "—"
+	}
+	return fmt.Sprintf(
+		"👁️ <b>%s</b>\n\n• <b>%s:</b> <code>%s</code> (%d/64)\n• <b>%s:</b> <code>%s</code> (%d/64)\n• <b>Bio:</b> <code>%s</code> (%d/70)\n\n%s",
+		title, firstLabel, esc(first), textUnits(first), lastLabel, esc(lastShown), textUnits(last),
+		esc(bioText), textUnits(bioText), t(lang, "profile_name_hint"),
+	)
+}
+
+// previewParts render lại từ cấu hình hiện tại, không dùng giá trị đã lưu,
+// để nút "Xem trước" phản ánh mẫu vừa sửa.
+func previewParts(name, bio string, weather Weather, music Music) (first, last, bioText string) {
+	renderName, renderBio := generatePreview()
+	base := clipUnits(strings.TrimSpace(orDefault(cfg.Get("BASE_NAME"), "tên")), 64)
+	rest := renderName
+	if strings.HasPrefix(renderName, base) {
+		rest = strings.TrimSpace(renderName[len(base):])
+	}
+	return base, rest, clipUnits(renderBio, 70)
+}
+
+func (h *helper) weatherCard(lang string) string {
+	e := h.engine
+	e.mu.Lock()
+	w := e.weather
+	e.mu.Unlock()
+	city := cfg.Get("CITY")
+	temp := orDefault(w.Temp, "Chưa có")
+	feels := orDefault(w.FeelsLike, temp)
+	desc := orDefault(w.Desc, "Bình thường")
+	icon := orDefault(w.Icon, "🌤️")
+	humidity := orDefault(w.Humidity, "N/A")
+	wind := orDefault(w.Wind, "N/A")
+	pressure := orDefault(w.Pressure, "1013hPa")
+	sunrise := orDefault(w.Sunrise, "N/A")
+	sunset := orDefault(w.Sunset, "N/A")
+	source := "wttr.in (Tự động đa nguồn)"
+	if cfg.Get("WEATHER_API") != "" {
+		source = "OpenWeatherMap API"
+	}
+	short := orDefault(w.Short, icon+" "+temp)
+
+	return fmt.Sprintf(
+		"%s\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n\n%s\n• <code>{weather}</code>\n• <code>{weather_short}</code> (e.g. <code>%s</code>)\n• <code>{temp}</code> (<code>%s</code>) | <code>{feels_like}</code> (<code>%s</code>)\n• <code>{humidity}</code> (<code>%s</code>) | <code>{wind}</code> (<code>%s</code>)\n• <code>{weather_desc}</code> (<code>%s</code>) | <code>{weather_icon}</code> (<code>%s</code>)",
+		tf(lang, "weather_card_title", map[string]string{"city": esc(strings.ToUpper(city))}),
+		tf(lang, "weather_condition", map[string]string{"icon": esc(icon), "desc": esc(desc)}),
+		tf(lang, "weather_temp", map[string]string{"temp": esc(temp), "feels": esc(feels)}),
+		tf(lang, "weather_humidity", map[string]string{"hum": esc(humidity)}),
+		tf(lang, "weather_wind", map[string]string{"wind": esc(wind)}),
+		tf(lang, "weather_pressure", map[string]string{"pressure": esc(pressure)}),
+		tf(lang, "weather_sunrise", map[string]string{"sunrise": esc(sunrise)}),
+		tf(lang, "weather_sunset", map[string]string{"sunset": esc(sunset)}),
+		tf(lang, "weather_source", map[string]string{"source": esc(source)}),
+		t(lang, "weather_tags_title"),
+		esc(short), esc(temp), esc(feels), esc(humidity), esc(wind), esc(desc), esc(icon),
+	)
+}
+
+// botUser là một update bot dùng chung cho tin nhắn và callback.
+type botUser struct {
+	ctx     context.Context
+	api     *tg.Client
+	peer    tg.InputPeerClass
+	chatID  int64
+	userID  int64
+	msgID   int
+	queryID int64
+	data    string
+	text    string
+}
+
+// answer trả lời callback. QueryID phải là ID thật: gửi 0 thì Telegram không
+// đóng vòng chờ, nút bấm quay mãi ở phía người dùng.
+func (u *botUser) answer(message string, alert bool) {
+	if u.queryID == 0 {
+		return
+	}
+	req := &tg.MessagesSetBotCallbackAnswerRequest{QueryID: u.queryID, Alert: alert}
+	if message != "" {
+		req.Message = message
+	}
+	_, _ = u.api.MessagesSetBotCallbackAnswer(u.ctx, req)
+}
+
+func (u *botUser) edit(text string, kb tg.ReplyMarkupClass) {
+	plain, entities := parseHTML(text)
+	req := &tg.MessagesEditMessageRequest{Peer: u.peer, ID: u.msgID, Message: plain}
+	if len(entities) > 0 {
+		req.Entities = entities
+	}
+	if kb != nil {
+		req.ReplyMarkup = kb
+	}
+	if _, err := u.api.MessagesEditMessage(u.ctx, req); err != nil {
+		logf("[⚠️] Không sửa được tin nhắn: %v", err)
+	}
+}
+
+func (u *botUser) reply(text string, kb tg.ReplyMarkupClass) int {
+	plain, entities := parseHTML(text)
+	req := &tg.MessagesSendMessageRequest{Peer: u.peer, Message: plain, RandomID: randomID(), Silent: true}
+	if len(entities) > 0 {
+		req.Entities = entities
+	}
+	if kb != nil {
+		req.ReplyMarkup = kb
+	}
+	res, err := u.api.MessagesSendMessage(u.ctx, req)
+	if err != nil {
+		logf("[⚠️] Không gửi được tin nhắn: %v", err)
+		return 0
+	}
+	return sentMessageID(res)
+}
+
+// helper là trạng thái của Helper Bot.
+type helper struct {
+	engine *Engine
+	api    *tg.Client
+	self   *tg.User
+	admin  int64
+	peers  *peers.Manager
+}
+
+func newHelper(engine *Engine) *helper {
+	id, _ := strconv.ParseInt(strings.TrimSpace(cfg.Get("ADMIN_ID")), 10, 64)
+	return &helper{engine: engine, admin: id}
+}
+
+func (h *helper) isAdmin(id int64) bool { return h.admin != 0 && id == h.admin }
+
+// runHelper chạy bot cho tới khi huỷ. bot.Run chỉ dùng một lần nên người gọi
+// phải dựng lại client khi lỗi, giống userbot.
+func (h *helper) run(ctx context.Context) error {
+	// Bot token sai là lỗi cố định, thử lại vô ích.
+	if _, err := auth.ParseBotToken(strings.TrimSpace(cfg.Get("BOT_TOKEN"))); err != nil {
+		return errSessionInvalid
+	}
+	dispatch := tg.NewUpdateDispatcher()
+	dispatch.OnNewMessage(func(ctx context.Context, e tg.Entities, update *tg.UpdateNewMessage) error {
+		msg, ok := update.Message.(*tg.Message)
+		if !ok || msg.Out {
+			return nil
+		}
+		u := h.userFrom(ctx, msg)
+		if u == nil {
+			return nil
+		}
+		h.handleMessage(u)
+		return nil
+	})
+	dispatch.OnBotCallbackQuery(func(ctx context.Context, e tg.Entities, update *tg.UpdateBotCallbackQuery) error {
+		h.handleCallback(ctx, update)
+		return nil
+	})
+
+	client := telegram.NewClient(atoiOr(cfg.Get("API_ID"), 0), strings.TrimSpace(cfg.Get("API_HASH")),
+		telegram.Options{UpdateHandler: dispatch})
+
+	return client.Run(ctx, func(ctx context.Context) error {
+		// Strip comments/blank lines so a hand-edited .env still parses.
+		token := strings.TrimSpace(cfg.Get("BOT_TOKEN"))
+		if _, err := client.Auth().Bot(ctx, token); err != nil {
+			if auth.IsUnauthorized(err) {
+				return errSessionInvalid
+			}
+			return fmt.Errorf("đăng nhập bot: %w", err)
+		}
+		me, err := client.Self(ctx)
+		if err != nil {
+			return fmt.Errorf("lấy tài khoản bot: %w", err)
+		}
+		h.api = client.API()
+		h.self = me
+		h.peers = peers.Options{}.Build(client.API())
+		if err := h.peers.Init(ctx); err != nil {
+			return fmt.Errorf("nạp peers: %w", err)
+		}
+		logf("[🤖] Helper Bot: @%s (ID: %d)", me.Username, me.ID)
+		<-ctx.Done()
+		return nil
+	})
+}
+
+func (h *helper) userFrom(ctx context.Context, msg *tg.Message) *botUser {
+	peerID := peerIDOf(msg.PeerID)
+	if !h.isAdmin(peerID) {
+		return nil
+	}
+	peer, err := h.peers.ResolveUserID(ctx, peerID)
+	if err != nil {
+		return nil
+	}
+	return &botUser{
+		ctx: ctx, api: h.api, peer: peer.InputPeer(),
+		chatID: peerID, userID: peerID, msgID: msg.ID,
+		text: strings.TrimSpace(msg.Message),
+	}
+}
+
+func (h *helper) handleCallback(ctx context.Context, update *tg.UpdateBotCallbackQuery) {
+	userID := peerIDOf(update.Peer)
+	if !h.isAdmin(userID) {
+		return
+	}
+	peer, err := h.peers.ResolveUserID(ctx, userID)
+	if err != nil {
+		return
+	}
+	u := &botUser{
+		ctx: ctx, api: h.api, peer: peer.InputPeer(),
+		chatID: userID, userID: userID, msgID: update.MsgID,
+		queryID: update.QueryID, data: string(update.Data),
+	}
+	h.handleAction(u)
+}
+
+// handleAction xử lý callback data. Mọi nhánh đều phải trả lời callback,
+// nếu không Telegram quay vòng chờ ở phía người dùng.
+func (h *helper) handleAction(u *botUser) {
+	lang := h.lang()
+	switch u.data {
+	case "main_menu":
+		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+		u.answer("", false)
+	case "menu_settings":
+		u.edit(h.settingsText(lang), h.settingsKeyboard(lang))
+		u.answer("", false)
+	case "menu_language":
+		u.edit(t(lang, "choose_language"), h.languageKeyboard(lang))
+		u.answer("", false)
+	case "menu_setup":
+		u.edit(h.setupGuide(lang), h.setupKeyboard(lang))
+		u.answer("", false)
+	case "status":
+		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+		u.answer(map[bool]string{true: "Updated!", false: "Đã làm mới thông tin!"}[lang == "en"], false)
+	case "preview":
+		u.edit(h.previewText(lang), h.mainKeyboard(lang))
+		u.answer("", false)
+	case "update_now":
+		h.engine.mu.Lock()
+		running := h.engine.running
+		h.engine.mu.Unlock()
+		if !running {
+			u.answer(map[bool]string{true: "⚠️ Updater is stopped. Please click 'Start' first!",
+				false: "⚠️ Updater đang dừng. Vui lòng bấm '▶️ Chạy Updater' trước!"}[lang == "en"], true)
+			return
+		}
+		h.engine.Trigger()
+		u.answer(map[bool]string{true: "Updating now...", false: "🔄 Đã kích hoạt cập nhật ngay..."}[lang == "en"], false)
+	case "toggle_engine":
+		h.toggleEngine(u, lang)
+	case "toggle_pause":
+		h.engine.mu.Lock()
+		h.engine.paused = !h.engine.paused
+		paused := h.engine.paused
+		h.engine.mu.Unlock()
+		if !paused {
+			h.engine.Trigger()
+		}
+		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+		u.answer(map[bool]string{true: "⏸️ Paused!", false: "⏸️ Đã tạm dừng!"}[paused], false)
+	case "set_lang_vi":
+		h.setLang(u, "vi")
+	case "set_lang_en":
+		h.setLang(u, "en")
+	case "toggle_autostart":
+		h.toggleAutostart(u, lang)
+	case "help":
+		u.edit(helpTextFor(lang, true), h.mainKeyboard(lang))
+		u.answer("", false)
+	case "tool_ping":
+		u.edit(pingTextFor(lang, ""), h.mainKeyboard(lang))
+		u.answer("", false)
+	default:
+		// Nút chưa port sang Go (login, sửa định dạng, self-update...):
+		// trả lời để Telegram không treo, không im lặng.
+		u.answer(map[bool]string{true: "This action is not available in the Go build yet.",
+			false: "Chức năng này chưa có trong bản Go."}[lang == "en"], true)
+	}
+}
+
+func (h *helper) setLang(u *botUser, lang string) {
+	if err := cfg.Set(map[string]string{"LANGUAGE": lang}); err != nil {
+		u.answer(esc(err), true)
+		return
+	}
+	h.engine.Trigger()
+	u.answer(t(lang, "lang_switched"), true)
+	u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+}
+
+func (h *helper) toggleEngine(u *botUser, lang string) {
+	h.engine.mu.Lock()
+	running := h.engine.running
+	h.engine.mu.Unlock()
+	// Bản Go giữ engine chạy trong suốt thời gian client sống; nút này chỉ
+	// bật/tắt tạm dừng để không phải dựng lại kết nối.
+	h.engine.mu.Lock()
+	h.engine.paused = running
+	paused := h.engine.paused
+	h.engine.mu.Unlock()
+	if !running {
+		h.engine.Trigger()
+	}
+	u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+	u.answer(map[bool]string{true: "▶️ Started!", false: "⏸️ Stopped!"}[!paused], false)
+}
+
+func (h *helper) toggleAutostart(u *botUser, lang string) {
+	enabled, backendName, message := autostartToggle()
+	u.edit(h.settingsText(lang), h.settingsKeyboard(lang))
+	switch {
+	case enabled:
+		note := t(lang, "autostart_note_"+backendName)
+		u.answer(tf(lang, "autostart_on", map[string]string{"backend": backendName, "note": note}), true)
+	case message == "":
+		u.answer(t(lang, "autostart_off"), true)
+	default:
+		u.answer(tf(lang, "autostart_failed", map[string]string{"error": message}), true)
+	}
+}
+
+func (h *helper) handleMessage(u *botUser) {
+	lang := h.lang()
+	field, arg := splitCommand(u.text)
+	switch field {
+	case "start", "home":
+		if strings.TrimSpace(cfg.Get("SESSION_STRING")) == "" {
+			u.reply(h.setupGuide(lang), h.setupKeyboard(lang))
+		} else {
+			u.reply(h.dashboard(lang), h.mainKeyboard(lang))
+		}
+	case "setup":
+		u.reply(h.setupGuide(lang), h.setupKeyboard(lang))
+	case "settings":
+		u.reply(h.settingsText(lang), h.settingsKeyboard(lang))
+	case "help":
+		u.reply(helpTextFor(lang, true), h.mainKeyboard(lang))
+	case "status":
+		u.reply(h.dashboard(lang), h.mainKeyboard(lang))
+	case "update":
+		h.engine.Trigger()
+		u.reply(map[bool]string{true: "🔄 <b>Profile update requested!</b>",
+			false: "🔄 <b>Đã gửi lệnh cập nhật profile!</b>"}[lang == "en"], h.mainKeyboard(lang))
+	case "preview":
+		u.reply(h.previewText(lang), h.mainKeyboard(lang))
+	case "weather":
+		u.reply(h.weatherCard(lang), h.mainKeyboard(lang))
+	case "lang", "language":
+		h.messageLang(u, lang, arg)
+	case "afk":
+		h.messageAfk(u, lang, arg)
+	case "on":
+		h.engine.presence.Disable()
+		u.reply(t(lang, "afk_disabled"), nil)
+	case "ping":
+		u.reply(pingTextFor(lang, arg), h.mainKeyboard(lang))
+	case "name", "setname", "basename":
+		h.setConfigField(u, lang, "BASE_NAME", arg, "⚠️ <i>Vui lòng nhập tên mới. Ví dụ:</i> <code>/setname HzzMonet</code>")
+	case "setcity", "city":
+		h.setConfigField(u, lang, "CITY", arg, "⚠️ <i>Vui lòng nhập thành phố mới. Ví dụ:</i> <code>/setcity Ha Noi</code>")
+	case "lastfm":
+		h.setConfigField(u, lang, "LASTFM_USERNAME", arg, "🎵 <i>Dùng:</i> <code>/lastfm &lt;username&gt;</code>")
+	default:
+		u.reply(t(lang, "settings_prompt"), h.mainKeyboard(lang))
+	}
+}
+
+func (h *helper) messageLang(u *botUser, lang, arg string) {
+	switch strings.ToLower(strings.TrimSpace(arg)) {
+	case "en", "english", "anh":
+		h.setLang(u, "en")
+	case "vi", "vietnamese", "viet", "tiengviet":
+		h.setLang(u, "vi")
+	default:
+		u.reply(t(lang, "choose_language"), h.languageKeyboard(lang))
+	}
+}
+
+func (h *helper) messageAfk(u *botUser, lang, arg string) {
+	h.engine.mu.Lock()
+	running := h.engine.running
+	h.engine.mu.Unlock()
+	if !running {
+		u.reply(t(lang, "afk_login_required"), h.mainKeyboard(lang))
+		return
+	}
+	secs, reason, err := parseAfkArgs(arg)
+	if err != nil {
+		u.reply(t(lang, "afk_usage"), h.mainKeyboard(lang))
+		return
+	}
+	h.engine.presence.Enable(reason, secs)
+	u.reply(h.engine.presence.Notice(lang, cfg.Get("BASE_NAME")), h.mainKeyboard(lang))
+}
+
+func (h *helper) setConfigField(u *botUser, lang, key, value, usage string) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		u.reply(usage, h.mainKeyboard(lang))
+		return
+	}
+	if err := cfg.Set(map[string]string{key: value}); err != nil {
+		u.reply("❌ <i>Không ghi được .env:</i> <code>"+esc(err)+"</code>", h.mainKeyboard(lang))
+		return
+	}
+	h.engine.Trigger()
+	u.reply("✅ <i>Đã lưu "+esc(key)+":</i> <b>"+esc(value)+"</b>", h.mainKeyboard(lang))
+}
+
+// splitCommand tách "/lenh@BotName đối số" thành ("lenh", "đối số").
+func splitCommand(text string) (string, string) {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, "/") {
+		return "", ""
+	}
+	body := strings.TrimPrefix(text, "/")
+	field, rest, _ := strings.Cut(body, " ")
+	if at := strings.Index(field, "@"); at >= 0 {
+		field = field[:at]
+	}
+	return strings.ToLower(field), strings.TrimSpace(rest)
+}

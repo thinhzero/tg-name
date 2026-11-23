@@ -261,7 +261,11 @@ func (cc *commandContext) previewText() string {
 }
 
 func (cc *commandContext) pingText(target string) string {
-	lang := cc.lang
+	return pingTextFor(cc.lang, target)
+}
+
+// pingTextFor dùng chung cho userbot và Helper Bot; IP/host luôn bị che.
+func pingTextFor(lang, target string) string {
 	target = strings.TrimSpace(target)
 	if target != "" && (!reHost.MatchString(target) || strings.HasPrefix(target, "-")) {
 		return t(lang, "ping_usage")
@@ -382,32 +386,62 @@ func orDefault(v, fallback string) string {
 }
 
 func helpText(lang string) string {
+	return helpTextFor(lang, false)
+}
+
+// helpTextFor in hướng dẫn; helper=true dùng tiền tố "/" và thêm mục /shell.
+func helpTextFor(lang string, helper bool) string {
+	p := "."
+	if helper {
+		p = "/"
+	}
+	nameCmd, cityCmd := "name", "city"
+	if helper {
+		nameCmd, cityCmd = "setname", "setcity"
+	}
+	shellLine := ""
+	if helper {
+		if lang == "en" {
+			shellLine = "• <code>/shell &lt;command&gt;</code> — any Linux/Termux command, admin only (30s)\n"
+		} else {
+			shellLine = "• <code>/shell &lt;lệnh&gt;</code> — lệnh Linux/Termux bất kỳ, chỉ admin (30 giây)\n"
+		}
+	}
+	// Lệnh chỉ có trên userbot: pause/resume và quản lý random.
+	extra := ""
+	if !helper {
+		if lang == "en" {
+			extra = "• <code>.pause</code> / <code>.resume</code>\n" +
+				"• <code>.updaterandom text</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n"
+		} else {
+			extra = "• <code>.pause</code> / <code>.resume</code>\n" +
+				"• <code>.updaterandom nội dung</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n"
+		}
+	}
 	if lang == "en" {
 		return "🛠 <b>Commands</b>\n" +
-			"• <code>.status</code> — current state\n" +
-			"• <code>.update</code> — update profile now\n" +
-			"• <code>.name Bob</code> — set base name\n" +
-			"• <code>.city Hanoi</code> — set city\n" +
-			"• <code>.nameformat {base_name} | HH:mm</code>\n" +
-			"• <code>.bioformat {weather} ⏰ HH:mm</code>\n" +
-			"• <code>.lastfm user</code> — connect Last.fm\n" +
-			"• <code>.afk 30s sleeping</code> / <code>.on</code>\n" +
-			"• <code>.pause</code> / <code>.resume</code>\n" +
-			"• <code>.ping [host]</code> — latency, IP hidden\n" +
-			"• <code>.updaterandom text</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
-			"• <code>.preview</code>, <code>.weather</code>, <code>.music</code>, <code>.lang en|vi</code>"
+			"• <code>" + p + "status</code> — current state\n" +
+			"• <code>" + p + "update</code> — update profile now\n" +
+			"• <code>" + p + nameCmd + " Bob</code> — set base name\n" +
+			"• <code>" + p + cityCmd + " Hanoi</code> — set city\n" +
+			"• <code>" + p + "nameformat {base_name} | HH:mm</code>\n" +
+			"• <code>" + p + "bioformat {weather} ⏰ HH:mm</code>\n" +
+			"• <code>" + p + "lastfm user</code> — connect Last.fm\n" +
+			"• <code>" + p + "afk 30s sleeping</code> / <code>" + p + "on</code>\n" +
+			shellLine + extra +
+			"• <code>" + p + "ping [host]</code> — latency, IP hidden\n" +
+			"• <code>" + p + "preview</code>, <code>" + p + "weather</code>, <code>" + p + "lang en|vi</code>"
 	}
 	return "🛠 <b>Danh sách lệnh</b>\n" +
-		"• <code>.status</code> — trạng thái hiện tại\n" +
-		"• <code>.update</code> — cập nhật profile ngay\n" +
-		"• <code>.name Bob</code> — đổi tên cố định\n" +
-		"• <code>.city Hanoi</code> — đổi thành phố\n" +
-		"• <code>.nameformat {base_name} | HH:mm</code>\n" +
-		"• <code>.bioformat {weather} ⏰ HH:mm</code>\n" +
-		"• <code>.lastfm user</code> — kết nối Last.fm\n" +
-		"• <code>.afk 30s đi ngủ</code> / <code>.on</code>\n" +
-		"• <code>.pause</code> / <code>.resume</code>\n" +
-		"• <code>.ping [host]</code> — độ trễ, ẩn IP\n" +
-		"• <code>.updaterandom nội dung</code>, <code>.lsrandom</code>, <code>.rmrandom uid</code>\n" +
-		"• <code>.preview</code>, <code>.weather</code>, <code>.music</code>, <code>.lang en|vi</code>"
+		"• <code>" + p + "status</code> — trạng thái hiện tại\n" +
+		"• <code>" + p + "update</code> — cập nhật profile ngay\n" +
+		"• <code>" + p + nameCmd + " Bob</code> — đổi tên cố định\n" +
+		"• <code>" + p + cityCmd + " Hanoi</code> — đổi thành phố\n" +
+		"• <code>" + p + "nameformat {base_name} | HH:mm</code>\n" +
+		"• <code>" + p + "bioformat {weather} ⏰ HH:mm</code>\n" +
+		"• <code>" + p + "lastfm user</code> — kết nối Last.fm\n" +
+		"• <code>" + p + "afk 30s đi ngủ</code> / <code>" + p + "on</code>\n" +
+		shellLine + extra +
+		"• <code>" + p + "ping [host]</code> — độ trễ, ẩn IP\n" +
+		"• <code>" + p + "preview</code>, <code>" + p + "weather</code>, <code>" + p + "lang en|vi</code>"
 }
