@@ -54,8 +54,8 @@ printf '[ℹ️] Lần build đầu mất vài phút (tải + biên dịch gotd/
 "$GO" build -trimpath -ldflags='-s -w' -o "$BIN" .
 
 if [ ! -f .env ]; then
-    printf '[❌] Thiếu .env. Chạy bản Python (python name.py) một lần để đăng nhập,\n' >&2
-    printf '     hoặc tạo .env với API_ID, API_HASH, SESSION_STRING.\n' >&2
+    printf '[❌] Thiếu .env. Tạo .env với API_ID, API_HASH, BOT_TOKEN, ADMIN_ID rồi chạy lại;\n' >&2
+    printf '     Helper Bot sẽ hướng dẫn đăng nhập Telegram ngay trong chat.\n' >&2
     exit 1
 fi
 

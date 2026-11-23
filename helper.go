@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
@@ -488,6 +489,10 @@ type helper struct {
 	self   *tg.User
 	admin  int64
 	peers  *peers.Manager
+
+	loginMu sync.Mutex
+	login   loginState
+	flow    *loginFlow
 }
 
 func newHelper(engine *Engine) *helper {
@@ -600,6 +605,12 @@ func (h *helper) handleAction(u *botUser) {
 	case "menu_setup":
 		u.edit(h.setupGuide(lang), h.setupKeyboard(lang))
 		u.answer("", false)
+	case "setup_login":
+		h.startLoginWizard(u, lang)
+	case "cancel_login":
+		h.cancelLogin()
+		u.edit(h.settingsText(lang), h.settingsKeyboard(lang))
+		u.answer(chooseLang(lang, "❌ Đã huỷ đăng nhập", "❌ Login cancelled"), false)
 	case "status":
 		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
 		u.answer(map[bool]string{true: "Updated!", false: "Đã làm mới thông tin!"}[lang == "en"], false)
@@ -693,6 +704,16 @@ func (h *helper) toggleAutostart(u *botUser, lang string) {
 func (h *helper) handleMessage(u *botUser) {
 	lang := h.lang()
 	field, arg := splitCommand(u.text)
+	if field == "cancel" {
+		h.cancelLogin()
+		u.reply(chooseLang(lang, "❌ <b>Đã huỷ thao tác hiện tại!</b>", "❌ <b>Current action cancelled!</b>"),
+			h.mainKeyboard(lang))
+		return
+	}
+	// Wizard đăng nhập đang chờ: SĐT/OTP/2FA là văn bản tự do, không phải lệnh.
+	if field == "" && h.handleLoginInput(u, lang) {
+		return
+	}
 	switch field {
 	case "start", "home":
 		if strings.TrimSpace(cfg.Get("SESSION_STRING")) == "" {

@@ -70,20 +70,27 @@ func main() {
 		logf("[ℹ️] Không có BOT_TOKEN/ADMIN_ID: chỉ chạy userbot.")
 	}
 
-	if sessionString == "" {
-		// Chưa đăng nhập: Helper Bot lo phần cài đặt, userbot chờ.
-		logf("[ℹ️] Chưa có SESSION_STRING: chỉ chạy Helper Bot.")
-		<-ctx.Done()
-		return
-	}
-
 	// client.Run chỉ dùng một lần, nên mỗi lần rớt mạng phải dựng client mới.
-	err := runForever(ctx, func(ctx context.Context) error {
-		return serve(ctx, engine, sessionString)
-	})
-	if errors.Is(err, errSessionInvalid) {
-		logf("[❌] %v", err)
-		os.Exit(exitFatal)
+	// Vòng ngoài xử lý trường hợp đổi session (đăng nhập tài khoản khác): huỷ
+	// client đang chạy rồi dựng lại bằng SESSION_STRING mới trong .env.
+	for ctx.Err() == nil {
+		if strings.TrimSpace(cfg.Get("SESSION_STRING")) == "" {
+			if waitForSession(ctx) == "" {
+				break
+			}
+			logf("[✅] Đã có session mới, khởi động userbot.")
+		}
+		runCtx, cancel := context.WithCancel(ctx)
+		setUserbotRestart(cancel)
+		err := runForever(runCtx, func(c context.Context) error {
+			return serve(c, engine)
+		})
+		cancel()
+		setUserbotRestart(nil)
+		if errors.Is(err, errSessionInvalid) {
+			logf("[❌] %v", err)
+			os.Exit(exitFatal)
+		}
 	}
 }
 
@@ -123,10 +130,61 @@ func nextBackoff(current time.Duration) time.Duration {
 	return next
 }
 
+// waitForSession chờ tới khi có SESSION_STRING (đăng nhập qua Helper Bot).
+func waitForSession(ctx context.Context) string {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ""
+		case <-ticker.C:
+			if value := strings.TrimSpace(cfg.Get("SESSION_STRING")); value != "" {
+				return value
+			}
+		}
+	}
+}
+
+// userbotRestart cho phép Helper Bot huỷ userbot đang chạy sau khi đổi session.
+var (
+	userbotMu     sync.Mutex
+	userbotCancel context.CancelFunc
+)
+
+func setUserbotRestart(cancel context.CancelFunc) {
+	userbotMu.Lock()
+	userbotCancel = cancel
+	userbotMu.Unlock()
+}
+
+// restartUserbot dừng vòng chạy hiện tại; main dựng lại client với session mới.
+func restartUserbot() {
+	userbotMu.Lock()
+	cancel := userbotCancel
+	userbotMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 // serve dựng client mới, chạy engine và chặn tới khi lỗi hoặc bị hủy.
-func serve(parent context.Context, engine *Engine, sessionString string) error {
+func serve(parent context.Context, engine *Engine) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+
+	// Đọc lại mỗi lần dựng client: đăng nhập trong chat ghi SESSION_STRING mới
+	// vào .env, và userbot phải bắt đầu chạy mà không cần khởi động lại tiến trình.
+	sessionString := strings.TrimSpace(cfg.Get("SESSION_STRING"))
+	if sessionString == "" {
+		// Chưa đăng nhập: Helper Bot lo phần cài đặt. Chờ .env có session rồi chạy.
+		logf("[ℹ️] Chưa có SESSION_STRING: chờ đăng nhập qua Helper Bot.")
+		sessionString = waitForSession(ctx)
+		if sessionString == "" {
+			return nil
+		}
+		logf("[✅] Đã có session mới, khởi động userbot.")
+	}
 
 	var (
 		once     sync.Once
@@ -154,8 +212,17 @@ func serve(parent context.Context, engine *Engine, sessionString string) error {
 
 	client = telegram.NewClient(atoiOr(cfg.Get("API_ID"), 0), strings.TrimSpace(cfg.Get("API_HASH")),
 		telegram.Options{
-			SessionStorage: &telethonStorage{value: sessionString},
-			UpdateHandler:  dispatch,
+			SessionStorage: &telethonStorage{
+				value: sessionString,
+				// Telegram có thể đổi auth key; không ghi lại thì .env cầm key cũ
+				// và lần khởi động sau bắt đăng nhập lại.
+				onSave: func(value string) {
+					if err := cfg.Set(map[string]string{"SESSION_STRING": value}); err != nil {
+						logf("[⚠️] Không cập nhật được SESSION_STRING: %v", err)
+					}
+				},
+			},
+			UpdateHandler: dispatch,
 		})
 
 	err := client.Run(ctx, func(ctx context.Context) error {
