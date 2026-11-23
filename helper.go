@@ -706,8 +706,12 @@ func (h *helper) handleMessage(u *botUser) {
 	field, arg := splitCommand(u.text)
 	if field == "cancel" {
 		h.cancelLogin()
-		u.reply(chooseLang(lang, "❌ <b>Đã huỷ thao tác hiện tại!</b>", "❌ <b>Current action cancelled!</b>"),
-			h.mainKeyboard(lang))
+		cancelled := cancelTransfer()
+		key := "tasks_not_running"
+		if cancelled {
+			key = "tasks_cancelled"
+		}
+		u.reply(t(lang, key), h.mainKeyboard(lang))
 		return
 	}
 	// Wizard đăng nhập đang chờ: SĐT/OTP/2FA là văn bản tự do, không phải lệnh.
@@ -775,6 +779,18 @@ func (h *helper) handleMessage(u *botUser) {
 		}
 		go func(text string) {
 			u.reply(whoisText(text, lang), h.mainKeyboard(lang))
+		}(arg)
+	case "l", "link":
+		if strings.TrimSpace(arg) == "" {
+			u.reply(t(lang, "transfer_usage"), h.mainKeyboard(lang))
+			return
+		}
+		status := func(text string) {
+			u.edit(text, h.mainKeyboard(lang))
+		}
+		go func(url string) {
+			text := transferText(context.Background(), h.api, u.peer, 0, url, lang, status)
+			u.reply(text, h.mainKeyboard(lang))
 		}(arg)
 	case "name", "setname", "basename":
 		h.setConfigField(u, lang, "BASE_NAME", arg, "⚠️ <i>Vui lòng nhập tên mới. Ví dụ:</i> <code>/setname HzzMonet</code>")

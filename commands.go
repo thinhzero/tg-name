@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
+	reCommand = regexp.MustCompile(`^\.(help|status|update|updaterandom|lsrandom|rmrandom|afk|on|ping|whois|speedtest|speetest|speed|sp|l|name|setname|basename|city|pause|resume|nameformat|bioformat|bio|lastfm|music|preview|weather|lang)(?:\s+([\s\S]+))?$`)
 	reHost    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,253}$`)
 	reIPv4    = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
 )
@@ -219,6 +219,19 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 			_ = cc.editFunc(whoisText(text, lang))
 		}(arg)
 		return cc.edit(t(lang, "lookup_working"))
+	case "l", "link":
+		if strings.TrimSpace(arg) == "" {
+			return cc.edit(t(lang, "transfer_usage"))
+		}
+		if _, err := checkTransferURL(arg); err != nil {
+			return cc.edit(t(lang, "transfer_unsafe"))
+		}
+		go func(url string) {
+			status := func(text string) { _ = cc.editFunc(text) }
+			text := transferText(ctx, cc.client.API(), cc.peer, cc.msgID, url, lang, status)
+			_ = cc.editFunc(text)
+		}(arg)
+		return cc.edit(t(lang, "transfer_starting"))
 	case "speedtest", "speetest", "speed", "sp":
 		go func() {
 			_ = cc.editFunc(speedtestText(lang))
