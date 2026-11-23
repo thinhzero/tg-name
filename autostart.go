@@ -2,7 +2,7 @@ package main
 
 // Autostart: chạy bot cùng OS, không cần sudo. Ưu tiên systemd user unit,
 // rồi Termux:Boot, cuối cùng crontab @reboot. Bản Go này chạy chính binary Go
-// thay vì python name.py như bản Python.
+// (không chạy qua trình thông dịch).
 
 import (
 	"fmt"

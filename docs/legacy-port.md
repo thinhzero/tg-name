@@ -26,8 +26,8 @@ body lỗi của dịch vụ hoặc exception chứa thông tin bí mật vào c
 - `.music`: source cũ dùng tìm/tải YouTube và polling API không có giới hạn; tên lệnh hiện
   dành cho Last.fm. Nếu bổ sung sau sẽ dùng tên riêng, timeout và tác vụ hủy thực sự.
 - YouTube: chưa mang job thread không hủy được hoặc tùy chọn tắt kiểm tra chứng chỉ sang.
-- Speedtest: không giữ `results.share()`/ảnh chia sẻ từ source cũ; dùng `speedtest-cli` đã kê
-  trong requirements, subprocess qua runner có giới hạn và kill/reap khi hủy.
+- Speedtest: không giữ `results.share()`/ảnh chia sẻ từ source cũ; dùng `speedtest-cli` trong
+  `$PATH`, subprocess qua runner có giới hạn và kill/reap khi hủy.
 - Pixeldrain: không đem key/cookie/link bypass cũ sang, không đăng ký `.up`/`/up` theo yêu cầu.
 - Quote và plugin ảnh/API ngoài: cần kiểm tra lại dịch vụ, dữ liệu gửi cho bên thứ ba và
   kích thước phản hồi trước khi tích hợp. Quote cũ còn đưa bytes avatar thẳng vào JSON.

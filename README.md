@@ -19,109 +19,98 @@ và một Helper Bot riêng để điều khiển bằng nút bấm. **Helper Bo
 
 ## 1. Cài đặt lần đầu
 
-**Cần có:** Python 3.10 trở lên, Git, kết nối mạng và tài khoản Telegram.
+**Cần có:** Go 1.24+ (hoặc để `run.sh` tự tải), Git, kết nối mạng và tài khoản Telegram.
 Các lệnh trong khối `bash` bên dưới chạy ở **terminal trên máy/VPS**, không gửi vào Telegram.
 
-### Chạy nhanh — chỉ cần `python name.py`
+### Chạy nhanh — chỉ cần `./run.sh`
 
 ```bash
 git clone https://github.com/thinhzero/tg-name.git
 cd tg-name
-python name.py
+./run.sh
 ```
 
-Nếu máy chỉ có lệnh `python3`, dùng `python3 name.py`. Script kiểm tra thư viện **trước khi
-import Telegram**, tự cài đầy đủ từ `requirements.txt` nếu thiếu. Khi đang ở Python hệ thống,
-script tạo/tái sử dụng `.venv` rồi chuyển sang Python trong đó, không ép sửa Python hệ thống.
-Nếu đang trong virtualenv thì cài vào chính môi trường đó. Cần mạng và quyền ghi thư mục;
-nếu thiếu công cụ tạo venv trên Ubuntu/Debian, cài `python3-venv` rồi chạy lại.
+`run.sh` tự tải Go cục bộ vào `.go/` nếu máy chưa có (không đụng gói hệ thống), build
+`tgname`, rồi chạy. Lần build đầu mất vài phút vì tải và biên dịch `gotd/td`; các lần sau
+chỉ vài giây. Binary ~18 MB, chạy độc lập — **không cần Python, không cần virtualenv**.
 
-Lần đầu chưa có cấu hình, script chỉ hỏi **BOT_TOKEN (ẩn)** và **ADMIN_ID**. Nếu đã có hai
-giá trị trong `.env` thì không hỏi lại. Sau đó mở bot, nhấn **Start** để nhập API và đăng nhập
-Telethon trong chat. Không cần nhập SĐT/OTP/2FA ở VPS. Chạy bằng PM2/không có terminal tương
-tác thì cần điền sẵn hai giá trị trong `.env`.
+Lần đầu chưa có cấu hình, tạo `.env` từ mẫu rồi điền **BOT_TOKEN** và **ADMIN_ID**:
 
-Nếu dùng cách chạy nhanh này, **bỏ qua các bước cài thủ công bên dưới** và chuyển tới phần
-lệnh Telegram. Những bước dưới là lựa chọn cho người muốn tự cấu hình/môi trường Python.
+```bash
+cp -n .env.example .env
+nano .env
+./run.sh
+```
+
+Sau đó mở bot trên Telegram, nhấn **Start**, bấm **Nhập API_ID / API_HASH** và nhập hai giá
+trị đó ngay trong chat. Không cần nhập SĐT/OTP/2FA ở VPS — phần đăng nhập cũng làm trong chat.
+
+`cp -n` không ghi đè `.env` đã có; nếu đã có `API_ID`/`API_HASH`/`SESSION_STRING` thì dùng luôn,
+không phải đăng nhập lại.
 
 ### Android / Termux
 
 Trong Termux, cài các công cụ cần thiết:
 
 ```bash
-pkg install python python-pip python-ensurepip-wheels git bash
+pkg install git curl bash
 ```
 
-Cài mới theo phần chạy nhanh ở trên, trong thư mục **`$HOME` của Termux**. Với repo đã có,
-chỉ vào đúng thư mục đó và chạy `python name.py`; không cần clone lại hay nhập lại token.
-Tránh đặt repo/`.venv` trong `/sdcard` hoặc `/storage/emulated/0`: bộ nhớ dùng chung có thể
-chặn thực thi, symlink và khiến Git báo `dubious ownership`.
+Rồi chạy `./run.sh` như trên. `run.sh` tải bản Go cho kiến trúc máy vào `.go/`.
+Với repo đã có, chỉ vào đúng thư mục đó và chạy `./run.sh`; không cần clone lại hay nhập lại token.
+Tránh đặt repo trong `/sdcard` hoặc `/storage/emulated/0`: bộ nhớ dùng chung có thể chặn thực thi
+và khiến Git báo `dubious ownership`.
 
 `/shell` tìm `bash`/`sh` trong `$PATH`, nên dùng được đường dẫn `$PREFIX/bin` của Termux.
 Các lệnh như `fastfetch` cần cài bằng `pkg` nếu chưa có. Bot vẫn chỉ nhận lệnh của admin
 trong chat riêng; giới hạn thời gian và output giống Linux.
 
-### Bước 1 — Tải code và cài thư viện
+### Bước 1 — Tải code
 
 ```bash
 git clone https://github.com/thinhzero/tg-name.git
 cd tg-name
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
 ```
-
-Nếu Ubuntu/Debian báo thiếu `venv`, cài gói `python3-venv` rồi thử lại.
-Các ví dụ terminal còn lại giả sử bạn đang ở thư mục `tg-name` và đã kích hoạt `.venv`.
 
 ### Bước 2 — Chọn cách cấu hình và đăng nhập
 
-**Cách A — Cài trực tiếp ở terminal** (không bắt buộc có Helper Bot):
-
-```bash
-python setup.py
-```
-
-Chọn **1 — Cài đặt từng bước**, sau đó:
-
-1. Mở https://my.telegram.org/apps, tạo ứng dụng và lấy **API_ID**, **API_HASH của riêng bạn**.
-   Nhập hai giá trị vào wizard. Không có giá trị mặc định cho hai mục này.
-2. Chọn đăng nhập Telegram. Nhập số điện thoại kèm mã quốc gia, mã xác nhận và 2FA nếu có.
-   Wizard tự lưu `SESSION_STRING` vào `.env`; không cần tự sao chép chuỗi session.
-3. Ở mục Helper Bot: **để trống BOT_TOKEN nếu chưa cần bot riêng**. Nếu muốn dùng,
-   lấy token từ https://t.me/BotFather và nhập `ADMIN_ID` là ID số của chính bạn.
-   Wizard tự có ID này nếu bước đăng nhập đã thành công.
-4. Thời tiết: nhập thành phố. Có thể để trống `WEATHER_API` để dùng `wttr.in`.
-5. Nhạc: nếu không dùng, bỏ qua. Nếu dùng, cần cả Last.fm username và API key riêng.
-6. Nhập tên cố định, ví dụ `HzzMonet`. Với múi giờ Việt Nam chọn `Asia/Ho_Chi_Minh`.
-   Nhấn Enter ở mẫu tên để dùng mẫu tên + giờ + GMT + random như ví dụ đầu trang.
-7. Ở câu hỏi khởi chạy cuối wizard, chọn **1** để chạy ngay.
-
-Khi nhập API hash/token/key, terminal không hiện ký tự — đây là chủ ý, không phải bị treo.
-Nếu đã thoát wizard, khởi chạy bằng:
-
-```bash
-python name.py
-```
-
-**Chỉ chạy một bản bot cho cùng tài khoản/session.** Không mở thêm `name.py` nếu wizard
-hoặc PM2 đã chạy bot. Nhấn `Ctrl+C` để dừng bản đang chạy ở terminal.
-
-**Cách B — Chỉ điền BOT_TOKEN + ADMIN_ID, rồi cài toàn bộ qua chat bot:**
-
-Không cần điền API_ID/API_HASH hoặc đăng nhập tài khoản ở terminal trước. Sau khi cài
-thư viện ở bước 1, chọn **10** trong `python setup.py`: nhập BOT_TOKEN và ADMIN_ID,
-wizard sẽ lưu `.env` và chạy bot ngay. Hoặc tự chuẩn bị `.env` rồi chạy:
+**Cách A — Điền thẳng `.env` rồi chạy** (không cần Helper Bot):
 
 ```bash
 cp -n .env.example .env
 nano .env
-python name.py
+./run.sh
+```
+
+1. Mở https://my.telegram.org/apps, tạo ứng dụng và lấy **API_ID**, **API_HASH của riêng bạn**.
+   Điền cùng `BASE_NAME`, `CITY`, `TIMEZONE`. Không có giá trị mặc định cho API.
+2. Chạy `./run.sh`. Nếu chưa có `SESSION_STRING`, bật Helper Bot (điền `BOT_TOKEN` +
+   `ADMIN_ID`) rồi đăng nhập trong chat — hoặc để trống và chỉ chạy Userbot sau khi đã có session.
+3. Helper Bot: lấy token từ https://t.me/BotFather, `ADMIN_ID` là ID số của chính bạn.
+   Để trống `BOT_TOKEN` nếu không cần bot điều khiển từ xa.
+4. Thời tiết: nhập `CITY`. Có thể để trống `WEATHER_API` để dùng `wttr.in`.
+5. Nhạc: nếu dùng, cần cả Last.fm username và API key riêng.
+6. `NAME_FORMAT` để trống sẽ dùng mẫu mặc định (tên + giờ + GMT + random).
+
+**Chỉ chạy một bản bot cho cùng tài khoản/session.** Nhấn `Ctrl+C` để dừng.
+
+**Cách B — Chỉ điền BOT_TOKEN + ADMIN_ID, rồi cài toàn bộ qua chat bot:**
+
+Không cần điền API_ID/API_HASH hoặc đăng nhập tài khoản ở terminal trước.
+
+```bash
+cp -n .env.example .env
+nano .env
+./run.sh
 ```
 
 Trong `.env`, **chỉ điền hai dòng `BOT_TOKEN=` và `ADMIN_ID=` bằng giá trị thật của bạn**.
-Để `API_ID=`, `API_HASH=`, `SESSION_STRING=` trống. `cp -n` không ghi đè `.env` đã có;
-nếu đang dùng bản cũ đã có API/session thì không cần xóa chúng để dùng `/setup`.
+Để `API_ID=`, `API_HASH=`, `SESSION_STRING=` trống.
+
+Ở bước thiếu API, bot dùng **Telegram Bot API** (HTTP) chỉ bằng token để hỏi đúng API_ID và
+API_HASH, kiểm tra cặp key bằng một phiên bot trong RAM rồi lưu `.env`. Key sai **không được
+lưu**, vì lưu rồi thì lần khởi động sau bot chết ngay và không còn đường sửa qua Telegram.
+Lưu xong tiến trình tự chuyển sang Helper Bot đầy đủ, **không cần chạy lại ở terminal**.
 
 Sau khi tiến trình đã chạy:
 
@@ -130,21 +119,18 @@ Sau khi tiến trình đã chạy:
    Telegram chưa cho bot tự nhắn bạn, nên terminal sẽ nhắc mở bot.
 2. Bấm **Nhập API_ID / API_HASH**. Bot lần lượt hỏi API_ID và API_HASH riêng từ
    https://my.telegram.org/apps, kiểm tra rồi lưu `.env`. Không gửi BOT_TOKEN vào chat.
-3. Bot tự chuyển sang màn hình đầy đủ, **không cần chạy lại ở terminal**. Bấm
-   **Đăng nhập Telegram**, nhập số điện thoại, mã xác nhận và mật khẩu 2FA nếu có.
+3. Bot tự chuyển sang màn hình đầy đủ. Bấm **Đăng nhập Telegram**, nhập số điện thoại,
+   mã xác nhận và mật khẩu 2FA nếu có.
 4. Session tự lưu, bot tự chạy cập nhật profile sau khi đăng nhập. Chọn các nút
    **Tên hiển thị**, **Múi giờ**, **Mẫu tên / Bio** để tùy chỉnh tiếp.
-5. Dùng `/setup` hoặc nút **Cài đặt từng bước** để mở lại hướng dẫn, `/cancel` để hủy
-   thao tác nhập. `ADMIN_ID` không bị đổi sang ID tài khoản bạn đăng nhập.
+5. Dùng `/setup` để mở lại hướng dẫn, `/cancel` để hủy thao tác nhập.
+   `ADMIN_ID` không bị đổi sang ID tài khoản bạn đăng nhập.
 
-Ở bước thiếu API, bot dùng **Telegram Bot API** chỉ bằng token; sau khi có API riêng mới
-khởi chạy Helper Bot/Userbot bằng Telethon. Không cần key công khai ghi cứng.
 Bot cố xóa tin nhắn chứa API_ID, API hash, OTP và 2FA sau khi xử lý, kể cả API nhập sai;
 không hiện lại API_ID/API_HASH trong xác nhận hay cài đặt, không xóa giá trị đã lưu trong `.env`.
 Việc xóa có thể thất bại do quyền/mạng và không thay thế bảo mật tài khoản.
 Chỉ dùng bot do chính bạn vận hành.
-Nếu bot đã gắn webhook ở dịch vụ khác, hãy dừng dịch vụ/gỡ webhook đó trước; không chạy
-nhiều tiến trình cùng token.
+Không chạy nhiều tiến trình cùng token.
 
 ### Bước 3 — Kiểm tra trên Telegram
 
@@ -233,9 +219,9 @@ log có thể ở chat/kênh đã chọn; chỉ chủ Userbot hoặc `ADMIN_ID` 
 | Hủy tải/gửi file hoặc speedtest | `.cancel` | `/cancel` (đồng thời hủy bước nhập) |
 | Về Home nhanh | — | `/home` hoặc nút **🏠 Home** |
 | Đổi tên cố định | `.name tên mới` | `/setname tên mới` |
-| Đổi mẫu tên | `.nameformat mẫu` | `/nameformat mẫu` |
-| Đổi mẫu bio | `.bioformat mẫu` | `/bioformat mẫu` |
-| Xem bio và độ dài | `.previewbio` | `/previewbio` |
+| Đổi mẫu tên | `.nameformat mẫu` (alias `.setnameformat`) | `/nameformat mẫu` (không tham số: mở ô nhập) |
+| Đổi mẫu bio | `.bioformat mẫu` (alias `.setbio`) | `/bioformat mẫu` (không tham số: mở ô nhập) |
+| Xem bio và độ dài | `.previewbio` hoặc `.bio` | `/bio` hoặc `/previewbio` |
 | Thêm random | `.updaterandom nội dung` | `/updaterandom nội dung` |
 | Danh sách random | `.lsrandom` | `/lsrandom` |
 | Xóa random | `.rmrandom UID` | `/rmrandom UID` |
@@ -247,9 +233,9 @@ log có thể ở chat/kênh đã chọn; chỉ chủ Userbot hoặc `ADMIN_ID` 
 | Kiểm tra code, hỏi trước khi cập nhật | `.updatecheck` | `/updatecheck` |
 | Chạy lệnh Linux | — | `/shell uptime` hoặc `/shell lệnh` (chỉ admin) |
 
-Trên Helper Bot, `/cancel` hủy thao tác nhập đang dang dở. Đăng nhập qua terminal được
-khuyến nghị; nếu dùng wizard đăng nhập qua chat, không chuyển tiếp OTP/2FA và xóa tin nhắn
-nhạy cảm sau khi hoàn tất. Không gửi token/API key trong nhóm hoặc ảnh chụp màn hình.
+Trên Helper Bot, `/cancel` hủy thao tác nhập đang dang dở. Đăng nhập Telegram làm ngay trong
+chat: không chuyển tiếp OTP/2FA cho ai, và bot xóa tin nhắn nhạy cảm sau khi hoàn tất.
+Không gửi token/API key trong nhóm hoặc ảnh chụp màn hình.
 
 ### AFK, online và ping
 
@@ -325,10 +311,10 @@ JSON thô, ảnh hoặc link chia sẻ Speedtest. Kết quả chỉ hiển thị
 Dùng `speedtest-cli` trong subprocess riêng, tối đa **120 giây**, mỗi lúc một phép đo;
 `.cancel`/`/cancel` trong đúng chat/chế độ sẽ hủy và dừng tiến trình thật. Dừng/restart bot cũng
 dọn phép đo. Phép đo dùng băng thông thật và nhà cung cấp vẫn thấy IP kết nối; ẩn IP ở đây là
-ẩn trong **tin kết quả/log**, không phải ẩn danh với máy chủ đo. `python name.py` hoặc updater
-sẽ cài thư viện mới từ `requirements.txt`; không cần ffmpeg/raw socket. Không tự chạy speedtest
-khi bot khởi động. Python mới được lọc DeprecationWarning để không làm hỏng JSON của CLI;
-lỗi HTTP 403/TLS/DNS/cấu hình/máy chủ có hướng dẫn cố định, không gửi output lỗi thô. Lệnh `.ip`/`/ip` đã bỏ; `.up`/`/up` không được đăng ký.
+ẩn trong **tin kết quả/log**, không phải ẩn danh với máy chủ đo. Cần `speedtest-cli` trong
+`$PATH` (`pip install speedtest-cli`); không cần ffmpeg/raw socket. Không tự chạy speedtest
+khi bot khởi động. Lỗi HTTP 403/TLS/DNS/cấu hình/máy chủ có hướng dẫn cố định, không gửi
+output lỗi thô. Lệnh `.ip`/`/ip` đã bỏ; `.up`/`/up` không được đăng ký.
 
 ### Tra tên miền và tải link file
 
@@ -473,14 +459,14 @@ chu kỳ tự động vẫn khoảng một phút, có thể lâu hơn nếu Tele
 
 ## 4. File `.env`: mục nào cần điền?
 
-`.env.example` cố ý **để trống tất cả giá trị**. Wizard tạo `.env` thật trên máy bạn.
+`.env.example` cố ý **để trống tất cả giá trị**. Bot tạo/ghi `.env` thật trên máy bạn khi cài qua chat.
 Nếu muốn tự chỉnh, sao chép `.env.example` thành `.env` rồi điền bằng trình soạn thảo.
 Không ghi key/token vào lệnh shell hoặc gửi chúng lên GitHub.
 
 | Biến | Bắt buộc? / mặc định khi trống |
 | --- | --- |
 | `API_ID`, `API_HASH` | Bắt buộc cho Userbot; có thể nhập qua chat sau khi bot khởi chạy bằng token + admin |
-| `SESSION_STRING` | Wizard tự lưu sau khi đăng nhập; cũng hỗ trợ file session cục bộ |
+| `SESSION_STRING` | Bot tự lưu sau khi đăng nhập trong chat; định dạng Telethon `StringSession` |
 | `SESSION_NAME` | `bot` — dùng khi đăng nhập bằng file session |
 | `BOT_TOKEN` | Tùy chọn; để trống thì chỉ chạy Userbot |
 | `ADMIN_ID` | Bắt buộc khi dùng Helper Bot; bot chỉ nhận cấu hình từ ID số này, không tự đổi sau đăng nhập |
@@ -502,7 +488,7 @@ bot chỉ hiện tên thành phố. Sau khi sửa `.env` bằng tay, khởi đ�
 Nếu máy đã cài PM2, chạy từ thư mục repo (dừng bản terminal trước):
 
 ```bash
-pm2 start name.py --name tg-name --interpreter "$PWD/.venv/bin/python" --cwd "$PWD"
+pm2 start ./tgname --name tg-name --cwd "$PWD"
 pm2 save
 ```
 
@@ -510,10 +496,9 @@ pm2 save
 - Khởi động lại sau khi sửa cấu hình: `pm2 restart tg-name`.
 - Dừng: `pm2 stop tg-name`.
 
-VPS hay mất mạng: cả userbot lẫn Helper Bot dùng `connection_retries=None` nên Telethon
-**thử nối lại vô hạn** thay vì bỏ cuộc sau 5 lần như mặc định. Vòng lặp profile còn tự gọi
-`connect()` lại mỗi phút nếu client đã chết hẳn (chặn 30s/lần để không treo). Session hết hạn
-thật thì bot dừng và báo, không thử lại vô ích.
+VPS hay mất mạng: `run.sh` chạy lại binary khi tiến trình thoát, còn bên trong bot tự dựng
+lại client với backoff 1s → 30s mỗi khi kết nối rớt, nên mất mạng tạm thời không cần restart
+thủ công. Session hết hạn thật thì bot thoát với mã 2 và báo, không thử lại vô ích.
 
 Máy hay bị văng hoặc reboot: mở Helper Bot → **⚙️ Cài đặt** → nút **🚀 Chạy cùng hệ điều hành**.
 Bot tự dựng systemd user unit (`Restart=always`, thử `enable-linger` để chạy cả trước khi đăng nhập);
@@ -527,8 +512,9 @@ Bot so sánh với nhánh **main** của https://github.com/thinhzero/tg-name, f
 - Có bản mới: hiện số commit và commit đích, hỏi **✅ Có, cập nhật / ❌ Không** trong cùng panel.
 - Chọn **Không**, về Home hoặc không xác nhận: không áp dụng cập nhật. Xác nhận hết hạn sau 5 phút,
   dùng một lần, gắn với admin và bản bot nhận yêu cầu; không khóa/chặn các bản bot khác đang test.
-- Chỉ sau khi chọn **Có**: clone tạm, kiểm tra mã Python, tạo snapshot code hiện tại, cài thư viện
-  nếu cần, cập nhật fast-forward **đúng commit đã xác nhận**, rồi tự restart bản đang xử lý.
+- Chỉ sau khi chọn **Có**: clone tạm, build thử commit mới (dùng module cache sẵn có, không tải
+  mạng), tạo snapshot code hiện tại, cập nhật fast-forward **đúng commit đã xác nhận**, rồi tự
+  restart bản đang xử lý. `run.sh` build lại binary lúc khởi động.
 - Trên Userbot (không gửi được nút inline), tin kết quả có lệnh `.updateconfirm TOKEN` và
   `.updatecancel TOKEN`; dùng đúng mã bot trả về, không phải token đăng nhập Telegram/GitHub.
 
@@ -547,12 +533,11 @@ Snapshot nằm tại **`snapshots/<thời-gian-UTC>-<commit-cũ>-<mã>/`** trong
 `.env`, `name.txt`, session và remote `origin` được giữ nguyên. Nếu code đã sửa cục bộ,
 có commit riêng hoặc file mới trùng file của bạn, bot dừng cập nhật thay vì ghi đè.
 Hãy lưu/giải quyết các sửa đổi đó thủ công; **không cần `git reset --hard`**.
-Tải/cài lỗi sẽ không restart; pip có thể đã thay đổi một phần thư viện trước khi báo lỗi.
-Máy cần Git, quyền ghi repo và quyền cài thư viện trong virtualenv.
+Build lỗi sẽ không restart và không đổi code đang chạy.
+Máy cần Git, quyền ghi repo và Go toolchain (hoặc để `run.sh` tự tải).
 Bot kiểm tra chính thư mục chứa mã nguồn, không phụ thuộc thư mục terminal hay biến `GIT_DIR`
 được kế thừa. Lỗi thiếu `.git`, chạy trong repo cha và quyền sở hữu Git có thông báo riêng;
 không tự đổi `safe.directory`, xóa file hay bắt chuyển `.env`/session sang clone khác.
 
-Nếu bản cũ chưa có `.updatecheck`: dừng bot, chạy `git pull --ff-only` và
-`python -m pip install -r requirements.txt`, rồi khởi động lại bằng cách bạn đang dùng.
+Nếu bản cũ chưa có `.updatecheck`: dừng bot, chạy `git pull --ff-only`, rồi `./run.sh` lại.
 Repo này công khai nên chức năng cập nhật **không cần GitHub token**.

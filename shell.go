@@ -1,7 +1,7 @@
 package main
 
 // /shell: chạy lệnh Linux/Termux cho admin, có timeout, giới hạn output và che
-// secret. Tương đương shell_commands.py.
+// secret.
 
 import (
 	"bytes"

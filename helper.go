@@ -856,6 +856,16 @@ func (h *helper) handleAction(u *botUser) {
 		h.startDialog(u, dlgFmtName, lang)
 	case "fmt_bio":
 		h.startDialog(u, dlgFmtBio, lang)
+	case "fmt_reset":
+		if err := cfg.Set(map[string]string{
+			"NAME_FORMAT": defaults["NAME_FORMAT"], "BIO_FORMAT": defaults["BIO_FORMAT"],
+		}); err != nil {
+			u.answer(esc(err.Error()), true)
+			return
+		}
+		h.engine.Trigger()
+		u.edit(h.formatText(lang), h.formatKeyboard(lang))
+		u.answer(chooseLang(lang, "✅ Đã khôi phục mẫu mặc định.", "✅ Default formats restored."), false)
 	case "preview_bio":
 		u.edit(h.bioPreviewText(lang), h.formatKeyboard(lang))
 		u.answer("", false)

@@ -96,6 +96,7 @@ func (h *helper) formatKeyboard(lang string) tg.ReplyMarkupClass {
 			{t(lang, "btn_custom_name_fmt"), "fmt_name"},
 			{t(lang, "btn_custom_bio_fmt"), "fmt_bio"},
 		},
+		[]btn{{t(lang, "btn_reset_fmt"), "fmt_reset"}},
 		[]btn{{t(lang, "btn_back"), "menu_settings"}},
 	)
 }
@@ -403,6 +404,9 @@ func (h *helper) startDialog(u *botUser, step dialogStep, lang string) {
 	u.edit(h.dialogPrompt(step, lang), cancelActionKeyboard(lang))
 	u.answer("", false)
 }
+
+// newBioPreviewCard là thẻ phân tích bio dùng cho cả userbot (.previewbio).
+func newBioPreviewCard(lang string) string { return (&helper{}).bioPreviewText(lang) }
 
 // bioPreviewText là thẻ xem trước Bio chi tiết: mẫu hiện tại, độ dài, và hai
 // kịch bản (đang nghe nhạc / không nghe nhạc).
