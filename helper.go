@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
@@ -493,6 +494,8 @@ type helper struct {
 	loginMu sync.Mutex
 	login   loginState
 	flow    *loginFlow
+
+	dlg dialogState
 }
 
 func newHelper(engine *Engine) *helper {
@@ -653,6 +656,35 @@ func (h *helper) handleAction(u *botUser) {
 		}
 		return
 	}
+	if strings.HasPrefix(u.data, "tz_") {
+		tz := strings.TrimPrefix(u.data, "tz_")
+		if tz == "custom" {
+			h.startDialog(u, dlgTimezone, lang)
+			return
+		}
+		if _, err := time.LoadLocation(tz); err != nil {
+			u.answer("⚠️ Múi giờ không hợp lệ.", true)
+			return
+		}
+		if err := cfg.Set(map[string]string{"TIMEZONE": tz}); err != nil {
+			u.answer(esc(err.Error()), true)
+			return
+		}
+		h.engine.Trigger()
+		u.edit(h.settingsText(lang), h.settingsKeyboard(lang))
+		u.answer(chooseLang(lang, "✅ Đã đổi múi giờ: "+tz, "✅ Timezone set: "+tz), true)
+		return
+	}
+	if preset, ok := formatPresets[u.data]; ok {
+		if err := cfg.Set(map[string]string{preset[1]: preset[0]}); err != nil {
+			u.answer(esc(err.Error()), true)
+			return
+		}
+		h.engine.Trigger()
+		u.edit(h.formatText(lang), h.formatKeyboard(lang))
+		u.answer(chooseLang(lang, "✅ Đã áp dụng mẫu.", "✅ Preset applied."), false)
+		return
+	}
 	switch u.data {
 	case "main_menu":
 		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
@@ -726,6 +758,39 @@ func (h *helper) handleAction(u *botUser) {
 		}
 		u.edit(resetNotice(lang), resetKeyboard(token, lang))
 		u.answer("", false)
+	case "cancel_action":
+		h.dlg.reset()
+		u.edit(h.dashboard(lang), h.mainKeyboard(lang))
+		u.answer(chooseLang(lang, "Đã hủy thao tác.", "Cancelled."), false)
+	case "setup_name":
+		h.startDialog(u, dlgName, lang)
+	case "setup_city":
+		h.startDialog(u, dlgCity, lang)
+	case "setup_weather":
+		h.startDialog(u, dlgWeather, lang)
+	case "setup_lastfm":
+		h.startDialog(u, dlgLastfmUser, lang)
+	case "setup_lastfm_key":
+		h.startDialog(u, dlgLastfmKey, lang)
+	case "setup_api_creds":
+		h.startDialog(u, dlgAPIID, lang)
+	case "setup_timezone":
+		u.edit(chooseLang(lang, "🕒 <b>CHỌN MÚI GIỜ (TIMEZONE)</b>\n\nVui lòng chọn múi giờ phổ biến bên dưới hoặc tự nhập:",
+			"🕒 <b>SELECT TIMEZONE</b>\nPlease select a common timezone below or enter manually:"),
+			h.timezoneKeyboard())
+		u.answer("", false)
+	case "setup_format":
+		u.edit(h.formatText(lang), h.formatKeyboard(lang))
+		u.answer("", false)
+	case "setup_random_add":
+		h.startDialog(u, dlgRandomAdd, lang)
+	case "fmt_name":
+		h.startDialog(u, dlgFmtName, lang)
+	case "fmt_bio":
+		h.startDialog(u, dlgFmtBio, lang)
+	case "preview_bio":
+		u.edit(h.bioPreviewText(lang), h.formatKeyboard(lang))
+		u.answer("", false)
 	default:
 		// Nút chưa port sang Go (login, sửa định dạng, self-update...):
 		// trả lời để Telegram không treo, không im lặng.
@@ -790,6 +855,10 @@ func (h *helper) handleMessage(u *botUser) {
 	}
 	// Wizard đăng nhập đang chờ: SĐT/OTP/2FA là văn bản tự do, không phải lệnh.
 	if field == "" && h.handleLoginInput(u, lang) {
+		return
+	}
+	// Hội thoại nhập liệu (đổi tên, thành phố, API key...) cũng là văn bản tự do.
+	if h.handleDialogInput(u, lang) {
 		return
 	}
 	switch field {

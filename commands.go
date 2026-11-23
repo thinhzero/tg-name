@@ -237,35 +237,19 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 			_ = cc.editFunc(speedtestText(lang))
 		}()
 		return cc.edit(t(lang, "speed_running"))
-	case "updaterandom":
-		if arg == "" {
-			return cc.edit("⚠️ <i>Nhập nội dung cần thêm.</i>")
+	case "updaterandom", "lsrandom", "rmrandom":
+		pages := randomCommand(cc.engine.names, cmd, arg, lang)
+		if len(pages) == 1 {
+			return cc.edit(pages[0])
 		}
-		added, err := engine.names.Add(arg)
-		if err != nil {
-			return cc.edit("❌ " + esc(err))
+		// Nhiều trang: sửa tin lệnh bằng trang đầu rồi gửi phần còn lại.
+		if err := cc.edit(pages[0]); err != nil {
+			return err
 		}
-		return cc.edit(fmt.Sprintf("✅ Đã thêm %d mục random.", len(added)))
-	case "lsrandom":
-		entries := engine.names.Entries()
-		if len(entries) == 0 {
-			return cc.edit("🎲 Danh sách random trống.")
+		for _, page := range pages[1:] {
+			_, _ = sendHTML(ctx, cc.client.API(), cc.peer, page, 0)
 		}
-		var b strings.Builder
-		b.WriteString(fmt.Sprintf("🎲 <b>Random — %d mục</b>\n", len(entries)))
-		for _, entry := range entries {
-			b.WriteString(fmt.Sprintf("\n<code>%s</code> — %s", esc(entry.UID), esc(entry.Text)))
-		}
-		return cc.edit(b.String())
-	case "rmrandom":
-		removed, err := engine.names.Remove(arg)
-		if err != nil {
-			return cc.edit("❌ " + esc(err))
-		}
-		if removed == nil {
-			return cc.edit("❌ Không tìm thấy UID đó (hoặc bị trùng hash).")
-		}
-		return cc.edit(fmt.Sprintf("✅ Đã xóa: %s", esc(removed.Text)))
+		return nil
 	}
 	return nil
 }

@@ -302,6 +302,14 @@
    "en": "• <b>Weather:</b>",
    "vi": "• <b>Thời tiết:</b>"
   },
+  "format_bio_saved": {
+   "en": "✅ <b>Saved BIO_FORMAT:</b> <code>{format}</code>\n• <b>Preview Bio:</b> <code>{bio}</code> ({units}/70)\n\n<i>Telegram Profile is updating automatically...</i>",
+   "vi": "✅ <b>Đã lưu BIO_FORMAT:</b> <code>{format}</code>\n• <b>Bio xem trước:</b> <code>{bio}</code> ({units}/70 ký tự)\n\n<i>Profile Telegram đang được cập nhật tự động...</i>"
+  },
+  "format_name_saved": {
+   "en": "✅ <b>Saved NAME_FORMAT:</b> <code>{format}</code>\n• <b>Preview Name:</b> <code>{name}</code> ({units}/64)\n\n<i>Telegram Profile is updating automatically...</i>",
+   "vi": "✅ <b>Đã lưu NAME_FORMAT:</b> <code>{format}</code>\n• <b>Tên xem trước:</b> <code>{name}</code> ({units}/64 ký tự)\n\n<i>Profile Telegram đang được cập nhật tự động...</i>"
+  },
   "has_session": {
    "en": "✔ SESSION_STRING configured",
    "vi": "✔ Đã có SESSION_STRING"
@@ -409,6 +417,10 @@
   "lookup_working": {
    "en": "🔎 Looking up...",
    "vi": "🔎 Đang tra cứu..."
+  },
+  "name_saved": {
+   "en": "✅ <b>Updated BASE_NAME:</b> <code>{name}</code>\n• <b>Preview Name:</b> <code>{preview}</code> ({units}/64)\n\n<i>Telegram Profile is updating automatically...</i>",
+   "vi": "✅ <b>Đã cập nhật BASE_NAME:</b> <code>{name}</code>\n• <b>Tên xem trước:</b> <code>{preview}</code> ({units}/64 ký tự)\n\n<i>Profile Telegram đang được cập nhật tự động...</i>"
   },
   "no_info": {
    "en": "No info available",
