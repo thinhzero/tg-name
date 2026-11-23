@@ -211,6 +211,20 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 		return cc.edit(t(lang, "afk_disabled"))
 	case "ping":
 		return cc.edit(cc.pingText(arg))
+	case "shell":
+		if strings.TrimSpace(arg) == "" {
+			return cc.edit(t(lang, "shell_usage"))
+		}
+		// Chạy nền rồi sửa tin nhắn, để lệnh dài không chặn update khác.
+		go func(text string) {
+			result, err := runShell(text)
+			if err != nil {
+				_ = cc.editFunc(t(lang, err.Error()))
+				return
+			}
+			_ = cc.editFunc(formatShellResult(result, lang))
+		}(arg)
+		return cc.edit(t(lang, "shell_running"))
 	case "updaterandom":
 		if arg == "" {
 			return cc.edit("⚠️ <i>Nhập nội dung cần thêm.</i>")

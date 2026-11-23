@@ -137,6 +137,15 @@ func (c *Config) Lang() string {
 	return "vi"
 }
 
+// All trả bản sao toàn bộ cặp khoá/giá trị đang có (dùng để che secret trong log).
+func (c *Config) All() map[string]string {
+	out := make(map[string]string, len(c.values))
+	for key, value := range c.values {
+		out[key] = value
+	}
+	return out
+}
+
 // Set ghi giá trị vào .env nguyên tử, giữ nguyên chú thích và thứ tự dòng.
 func (c *Config) Set(updates map[string]string) error {
 	lines, _ := os.ReadFile(c.path)

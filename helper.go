@@ -746,6 +746,23 @@ func (h *helper) handleMessage(u *botUser) {
 		u.reply(t(lang, "afk_disabled"), nil)
 	case "ping":
 		u.reply(pingTextFor(lang, arg), h.mainKeyboard(lang))
+	case "shell":
+		if strings.TrimSpace(arg) == "" {
+			u.reply(t(lang, "shell_usage"), h.mainKeyboard(lang))
+			return
+		}
+		u.reply(t(lang, "shell_running"), h.mainKeyboard(lang))
+		// Chạy ngoài handler update: lệnh dài không được chặn các tin khác.
+		go func(text string) {
+			result, err := runShell(text)
+			msg := ""
+			if err != nil {
+				msg = t(lang, err.Error())
+			} else {
+				msg = formatShellResult(result, lang)
+			}
+			u.reply(msg, h.mainKeyboard(lang))
+		}(arg)
 	case "name", "setname", "basename":
 		h.setConfigField(u, lang, "BASE_NAME", arg, "⚠️ <i>Vui lòng nhập tên mới. Ví dụ:</i> <code>/setname HzzMonet</code>")
 	case "setcity", "city":
