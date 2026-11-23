@@ -77,104 +77,120 @@ func (e *Engine) setError(msg string) {
 	e.mu.Unlock()
 }
 
+// loopVars là trạng thái nhỏ giữa các vòng lặp.
+type loopVars struct {
+	tz          *time.Location
+	lang        string
+	nextWeather time.Time
+	lastCity    string
+}
+
 // run là vòng lặp chính; gọi bên trong client.Run.
 func (e *Engine) run(ctx context.Context, client *telegram.Client) error {
-	tz := loadTZ(cfg.Get("TIMEZONE"))
-	lang := cfg.Lang()
-	e.weather = getWeather(ctx, cfg.Get("CITY"), cfg.Get("WEATHER_API"), tz.String(), lang)
-	nextWeather := time.Now().Add(time.Hour)
-	lastCity := cfg.Get("CITY")
+	v := &loopVars{tz: loadTZ(cfg.Get("TIMEZONE")), lang: cfg.Lang(), lastCity: cfg.Get("CITY")}
+	e.weather = getWeather(ctx, cfg.Get("CITY"), cfg.Get("WEATHER_API"), v.tz.String(), v.lang)
+	v.nextWeather = time.Now().Add(time.Hour)
 
-	for {
-		if ctx.Err() != nil {
+	for ctx.Err() == nil {
+		// Bọc từng vòng như bản Python: một lỗi bất ngờ ở render/thời tiết
+		// không được giết vòng lặp, nếu không bot im lặng tới lần restart sau.
+		if !e.tick(ctx, client, v) {
 			return nil
-		}
-
-		e.mu.Lock()
-		paused := e.paused
-		e.mu.Unlock()
-		if paused {
-			if !sleepCtx(ctx, 4*time.Second) {
-				return nil
-			}
-			continue
-		}
-
-		tz = loadTZ(cfg.Get("TIMEZONE"))
-		now := time.Now().In(tz)
-		city := cfg.Get("CITY")
-
-		if now.After(nextWeather) || city != lastCity {
-			e.weather = getWeather(ctx, city, cfg.Get("WEATHER_API"), tz.String(), lang)
-			nextWeather = now.Add(time.Hour)
-			lastCity = city
-		}
-
-		var music Music
-		if user := strings.TrimSpace(cfg.Get("LASTFM_USERNAME")); user != "" {
-			music = getLastfm(ctx, user, cfg.Get("LASTFM_API_KEY"))
-		}
-
-		nameFormat, bioFormat := cfg.Get("NAME_FORMAT"), cfg.Get("BIO_FORMAT")
-		randomText := ""
-		if strings.Contains(nameFormat, "{random}") || strings.Contains(bioFormat, "{random}") {
-			randomText = e.names.Choose()
-		}
-
-		base := renderInput{
-			BaseName: cfg.Get("BASE_NAME"), Weather: e.weather, City: city, TZ: tz.String(),
-			Music: music, Random: randomText, Lang: lang, Now: now,
-		}
-		nameInput := base
-		nameInput.Template = nameFormat
-		first, last := renderProfileName(nameInput)
-
-		bioInput := base
-		bioInput.Template = bioFormat
-		bio := clipUnits(bioInput.render(), 70)
-
-		e.mu.Lock()
-		e.currentName = strings.TrimSpace(first + " " + last)
-		e.currentBio = bio
-		e.music = music
-		e.mu.Unlock()
-
-		if err := e.updateProfile(ctx, client, first, last, bio); err != nil {
-			if wait, ok := tgerr.AsFloodWait(err); ok {
-				logf("[⏳] FloodWait: chờ %s", wait)
-				e.setError(fmt.Sprintf("FloodWait (%s)", wait))
-				chatLog.Emit("error", map[string]string{"action": "profile", "error": fmt.Sprintf("FloodWait (%ds)", int(wait.Seconds()))}, "")
-				if !sleepCtx(ctx, wait) {
-					return nil
-				}
-			} else {
-				e.setError(err.Error())
-				logf("[❌] Lỗi cập nhật profile: %v", err)
-				chatLog.Emit("error", map[string]string{"action": "profile", "error": err.Error()}, "")
-			}
-		} else {
-			e.mu.Lock()
-			e.lastUpdate = time.Now().In(tz).Format("15:04:05 (02/01)")
-			e.updateCount++
-			e.lastError = ""
-			name := e.currentName
-			e.mu.Unlock()
-			logf("[✅] %s Đã cập nhật | Tên: %s | Bio: %s", now.Format("15:04"), name, bio)
-			chatLog.Emit("profile", map[string]string{"name": name, "bio": bio}, "")
-		}
-
-		sleep := time.Duration(60-time.Now().Second()) * time.Second
-		if sleep < time.Second {
-			sleep = time.Second
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-e.forceUpdate:
-			logf("[⚡] Cập nhật ngay theo yêu cầu")
-		case <-time.After(sleep):
 		}
 	}
+	return nil
+}
+
+// tick chạy một vòng cập nhật. Trả false khi phải dừng.
+func (e *Engine) tick(ctx context.Context, client *telegram.Client, v *loopVars) (keep bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			logf("[❌] Lỗi vòng lặp: %v", r)
+			e.setError(fmt.Sprint(r))
+			chatLog.Emit("error", map[string]string{"action": "profile loop", "error": fmt.Sprint(r)}, "")
+			keep = sleepCtx(ctx, 5*time.Second)
+		}
+	}()
+
+	e.mu.Lock()
+	paused := e.paused
+	e.mu.Unlock()
+	if paused {
+		return sleepCtx(ctx, 4*time.Second)
+	}
+
+	v.tz = loadTZ(cfg.Get("TIMEZONE"))
+	now := time.Now().In(v.tz)
+	city := cfg.Get("CITY")
+
+	if now.After(v.nextWeather) || city != v.lastCity {
+		e.weather = getWeather(ctx, city, cfg.Get("WEATHER_API"), v.tz.String(), v.lang)
+		v.nextWeather = now.Add(time.Hour)
+		v.lastCity = city
+	}
+
+	var music Music
+	if user := strings.TrimSpace(cfg.Get("LASTFM_USERNAME")); user != "" {
+		music = getLastfm(ctx, user, cfg.Get("LASTFM_API_KEY"))
+	}
+
+	nameFormat, bioFormat := cfg.Get("NAME_FORMAT"), cfg.Get("BIO_FORMAT")
+	randomText := ""
+	if strings.Contains(nameFormat, "{random}") || strings.Contains(bioFormat, "{random}") {
+		randomText = e.names.Choose()
+	}
+
+	base := renderInput{
+		BaseName: cfg.Get("BASE_NAME"), Weather: e.weather, City: city, TZ: v.tz.String(),
+		Music: music, Random: randomText, Lang: v.lang, Now: now,
+	}
+	nameInput := base
+	nameInput.Template = nameFormat
+	first, last := renderProfileName(nameInput)
+
+	bioInput := base
+	bioInput.Template = bioFormat
+	bio := clipUnits(bioInput.render(), 70)
+
+	e.mu.Lock()
+	e.currentName = strings.TrimSpace(first + " " + last)
+	e.currentBio = bio
+	e.music = music
+	e.mu.Unlock()
+
+	if err := e.updateProfile(ctx, client, first, last, bio); err != nil {
+		if wait, ok := tgerr.AsFloodWait(err); ok {
+			logf("[⏳] FloodWait: chờ %s", wait)
+			e.setError(fmt.Sprintf("FloodWait (%s)", wait))
+			chatLog.Emit("error", map[string]string{"action": "profile", "error": fmt.Sprintf("FloodWait (%ds)", int(wait.Seconds()))}, "")
+			return sleepCtx(ctx, wait)
+		}
+		e.setError(err.Error())
+		logf("[❌] Lỗi cập nhật profile: %v", err)
+		chatLog.Emit("error", map[string]string{"action": "profile", "error": err.Error()}, "")
+	} else {
+		e.mu.Lock()
+		e.lastUpdate = time.Now().In(v.tz).Format("15:04:05 (02/01)")
+		e.updateCount++
+		e.lastError = ""
+		name := e.currentName
+		e.mu.Unlock()
+		logf("[✅] %s Đã cập nhật | Tên: %s | Bio: %s", now.Format("15:04"), name, bio)
+		chatLog.Emit("profile", map[string]string{"name": name, "bio": bio}, "")
+	}
+
+	sleep := time.Duration(60-time.Now().Second()) * time.Second
+	if sleep < time.Second {
+		sleep = time.Second
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-e.forceUpdate:
+		logf("[⚡] Cập nhật ngay theo yêu cầu")
+	case <-time.After(sleep):
+	}
+	return true
 }
 
 func (e *Engine) updateProfile(ctx context.Context, client *telegram.Client, first, last, bio string) error {
