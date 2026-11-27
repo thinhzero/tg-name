@@ -412,6 +412,183 @@ func (l *ChatLog) CardTarget(nonce string) int64 {
 	return l.cards[nonce]
 }
 
+// DropCard hủy một bảng không còn sửa được nữa.
+func (l *ChatLog) DropCard(nonce string) {
+	l.mu.Lock()
+	delete(l.cards, nonce)
+	l.mu.Unlock()
+}
+
+// showLogControls gửi bảng nút ✅/❌ qua Helper Bot: ưu tiên inline query từ
+// Userbot (để bảng hiện ngay tại nhóm/kênh dù bot chưa vào đó), dự phòng gửi
+// trực tiếp bằng Helper Bot vào đích hoặc về chat riêng của ADMIN_ID.
+func showLogControls(ctx context.Context, userAPI *tg.Client, userPeer tg.InputPeerClass, target int64, lang string) bool {
+	api, botSelf, pm := helperRef.conn()
+	if api == nil || botSelf == nil || pm == nil {
+		return false
+	}
+	nonce := randomNonce()
+	panel, kb := chatLog.Panel(nonce, target, lang)
+
+	if userAPI != nil && userPeer != nil && botSelf.Username != "" {
+		iCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		sent := sendInlineLogPanel(iCtx, userAPI, userPeer, botSelf.Username, botSelf.ID, nonce)
+		cancel()
+		if sent {
+			return true
+		}
+	}
+
+	destinations := []int64{target}
+	if helperRef.admin != 0 && helperRef.admin != target {
+		destinations = append(destinations, helperRef.admin)
+	}
+	for _, dest := range destinations {
+		peerClass := logPeer(dest)
+		if peerClass == nil {
+			continue
+		}
+		dCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		peer, err := pm.ResolvePeer(dCtx, peerClass)
+		if err == nil {
+			_, err = sendHTMLMarkup(dCtx, api, peer.InputPeer(), panel, 0, kb)
+		}
+		cancel()
+		if err == nil {
+			return true
+		}
+	}
+	chatLog.DropCard(nonce)
+	return false
+}
+
+func sendInlineLogPanel(ctx context.Context, userAPI *tg.Client, peer tg.InputPeerClass, botUsername string, botID int64, nonce string) bool {
+	resolved, err := userAPI.ContactsResolveUsername(ctx, &tg.ContactsResolveUsernameRequest{Username: botUsername})
+	if err != nil {
+		return false
+	}
+	var botUser tg.InputUserClass
+	for _, item := range resolved.Users {
+		if u, ok := item.(*tg.User); ok && u.ID == botID {
+			botUser = u.AsInput()
+			break
+		}
+	}
+	if botUser == nil {
+		return false
+	}
+	results, err := userAPI.MessagesGetInlineBotResults(ctx, &tg.MessagesGetInlineBotResultsRequest{
+		Bot: botUser, Peer: peer, Query: "tgname_log " + nonce,
+	})
+	if err != nil || len(results.Results) == 0 {
+		return false
+	}
+	_, err = userAPI.MessagesSendInlineBotResult(ctx, &tg.MessagesSendInlineBotResultRequest{
+		Silent: true, Peer: peer, RandomID: randomID(),
+		QueryID: results.QueryID, ID: results.Results[0].GetID(),
+	})
+	return err == nil
+}
+
+func (h *helper) handleInlineQuery(ctx context.Context, update *tg.UpdateBotInlineQuery) {
+	api, _, _ := h.conn()
+	if api == nil {
+		return
+	}
+	empty := func() {
+		_, _ = api.MessagesSetInlineBotResults(ctx, &tg.MessagesSetInlineBotResultsRequest{
+			Private: true, QueryID: update.QueryID, CacheTime: 0,
+		})
+	}
+	if !h.isLogOwner(update.UserID) {
+		empty()
+		return
+	}
+	fields := strings.Fields(update.Query)
+	if len(fields) != 2 || fields[0] != "tgname_log" {
+		empty()
+		return
+	}
+	nonce := fields[1]
+	target := chatLog.CardTarget(nonce)
+	if target == 0 {
+		empty()
+		return
+	}
+	panel, kb := chatLog.Panel(nonce, target, h.lang())
+	plain, entities := parseHTML(panel)
+	msg := &tg.InputBotInlineMessageText{NoWebpage: true, Message: plain}
+	if len(entities) > 0 {
+		msg.SetEntities(entities)
+	}
+	if kb != nil {
+		msg.SetReplyMarkup(kb)
+	}
+	result := &tg.InputBotInlineResult{
+		ID: "log_" + nonce, Type: "article", SendMessage: msg,
+	}
+	result.SetTitle("🧾 Log settings")
+	_, _ = api.MessagesSetInlineBotResults(ctx, &tg.MessagesSetInlineBotResultsRequest{
+		Private: true, QueryID: update.QueryID,
+		Results: []tg.InputBotInlineResultClass{result}, CacheTime: 0,
+	})
+}
+
+func (h *helper) handleInlineCallback(ctx context.Context, update *tg.UpdateInlineBotCallbackQuery) {
+	api, _, _ := h.conn()
+	if api == nil {
+		return
+	}
+	lang := h.lang()
+	answer := func(message string, alert bool) {
+		req := &tg.MessagesSetBotCallbackAnswerRequest{QueryID: update.QueryID, Alert: alert}
+		if message != "" {
+			req.Message = message
+		}
+		_, _ = api.MessagesSetBotCallbackAnswer(ctx, req)
+	}
+	data := string(update.Data)
+	if !strings.HasPrefix(data, "logcfg:") {
+		answer("", false)
+		return
+	}
+	if !h.isLogOwner(update.UserID) {
+		answer(t(lang, "log_denied"), true)
+		return
+	}
+	parts := strings.SplitN(strings.TrimPrefix(data, "logcfg:"), ":", 2)
+	if len(parts) != 2 {
+		answer(t(lang, "log_expired"), true)
+		return
+	}
+	nonce, action := parts[0], parts[1]
+	target := chatLog.CardTarget(nonce)
+	if target == 0 {
+		answer(t(lang, "log_expired"), true)
+		return
+	}
+	if problem := chatLog.logToggle(action, target, lang); problem != "" {
+		answer(problem, true)
+		return
+	}
+	panel, kb := chatLog.Panel(nonce, target, lang)
+	plain, entities := parseHTML(panel)
+	req := &tg.MessagesEditInlineBotMessageRequest{NoWebpage: true, ID: update.MsgID}
+	req.SetMessage(plain)
+	if len(entities) > 0 {
+		req.SetEntities(entities)
+	}
+	if kb != nil {
+		req.SetReplyMarkup(kb)
+	}
+	if _, err := api.MessagesEditInlineBotMessage(ctx, req); err != nil {
+		chatLog.DropCard(nonce)
+		answer(t(lang, "log_panel_refresh"), true)
+		return
+	}
+	answer("", false)
+}
+
 // logToggle áp dụng một lần bấm trong bảng log. Trả chuỗi lỗi rỗng nếu xong.
 func (l *ChatLog) logToggle(action string, target int64, lang string) string {
 	kinds, fields := logSelections()

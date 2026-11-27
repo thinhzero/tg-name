@@ -24,15 +24,22 @@ func parseHTML(text string) (string, []tg.MessageEntityClass) {
 }
 
 func sendHTML(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, text string, replyTo int) (int, error) {
+	return sendHTMLMarkup(ctx, api, peer, text, replyTo, nil)
+}
+
+func sendHTMLMarkup(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, text string, replyTo int, kb tg.ReplyMarkupClass) (int, error) {
 	plain, entities := parseHTML(text)
 	req := &tg.MessagesSendMessageRequest{
-		Peer: peer, Message: plain, RandomID: randomID(), Silent: true,
+		Peer: peer, Message: plain, RandomID: randomID(), Silent: true, NoWebpage: true,
 	}
 	if len(entities) > 0 {
 		req.Entities = entities
 	}
 	if replyTo > 0 {
 		req.ReplyTo = &tg.InputReplyToMessage{ReplyToMsgID: replyTo}
+	}
+	if kb != nil {
+		req.SetReplyMarkup(kb)
 	}
 	res, err := api.MessagesSendMessage(ctx, req)
 	if err != nil {
@@ -42,19 +49,13 @@ func sendHTML(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, text 
 }
 
 func editHTML(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID int, text string) error {
-	plain, entities := parseHTML(text)
-	req := &tg.MessagesEditMessageRequest{Peer: peer, ID: msgID, Message: plain}
-	if len(entities) > 0 {
-		req.Entities = entities
-	}
-	_, err := api.MessagesEditMessage(ctx, req)
-	return err
+	return editHTMLMarkup(ctx, api, peer, msgID, text, nil)
 }
 
 // editHTMLMarkup như editHTML nhưng gắn thêm bàn phím inline (bảng cấu hình log).
 func editHTMLMarkup(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID int, text string, kb tg.ReplyMarkupClass) error {
 	plain, entities := parseHTML(text)
-	req := &tg.MessagesEditMessageRequest{Peer: peer, ID: msgID, Message: plain}
+	req := &tg.MessagesEditMessageRequest{Peer: peer, ID: msgID, Message: plain, NoWebpage: true}
 	if len(entities) > 0 {
 		req.Entities = entities
 	}

@@ -98,7 +98,7 @@ func projectDir() string {
 func unitText() string {
 	return fmt.Sprintf(
 		"[Unit]\nDescription=Telegram Profile Updater\nAfter=network-online.target\n\n"+
-			"[Service]\nType=simple\nWorkingDirectory=%s\nExecStart=%s\nRestart=always\nRestartSec=10\n\n"+
+			"[Service]\nType=simple\nWorkingDirectory=%s\nExecStart=%s\nRestart=always\nRestartPreventExitStatus=2\nRestartSec=10\n\n"+
 			"[Install]\nWantedBy=default.target\n",
 		projectDir(), joinQuoted(autostartCommand()),
 	)

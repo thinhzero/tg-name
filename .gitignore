@@ -34,6 +34,7 @@ snapshots/
 # Go: toolchain cục bộ và binary build ra
 .go/
 /tgname
+/.tgname.*
 
 # Editor & OS files
 .DS_Store

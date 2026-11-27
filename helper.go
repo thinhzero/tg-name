@@ -56,7 +56,7 @@ func (h *helper) mainKeyboard(lang string) tg.ReplyMarkupClass {
 	h.engine.mu.Unlock()
 
 	runBtn := btn{text: t(lang, "btn_start_updater"), data: "toggle_engine"}
-	if running {
+	if running && !paused {
 		runBtn.text = t(lang, "btn_stop_updater")
 	}
 	pauseBtn := btn{text: t(lang, "btn_pause"), data: "toggle_pause"}
@@ -443,7 +443,7 @@ type botUser struct {
 // answer trả lời callback. QueryID phải là ID thật: gửi 0 thì Telegram không
 // đóng vòng chờ, nút bấm quay mãi ở phía người dùng.
 func (u *botUser) answer(message string, alert bool) {
-	if u.queryID == 0 {
+	if u.api == nil || u.queryID == 0 {
 		return
 	}
 	req := &tg.MessagesSetBotCallbackAnswerRequest{QueryID: u.queryID, Alert: alert}
@@ -454,8 +454,15 @@ func (u *botUser) answer(message string, alert bool) {
 }
 
 func (u *botUser) edit(text string, kb tg.ReplyMarkupClass) {
+	u.editID(u.msgID, text, kb)
+}
+
+func (u *botUser) editID(msgID int, text string, kb tg.ReplyMarkupClass) {
+	if u.api == nil || msgID == 0 {
+		return
+	}
 	plain, entities := parseHTML(text)
-	req := &tg.MessagesEditMessageRequest{Peer: u.peer, ID: u.msgID, Message: plain}
+	req := &tg.MessagesEditMessageRequest{Peer: u.peer, ID: msgID, Message: plain, NoWebpage: true}
 	if len(entities) > 0 {
 		req.Entities = entities
 	}
@@ -467,9 +474,21 @@ func (u *botUser) edit(text string, kb tg.ReplyMarkupClass) {
 	}
 }
 
+// show sửa tin khi đến từ nút bấm; tin nhắn thường là của admin nên phải gửi mới.
+func (u *botUser) show(text string, kb tg.ReplyMarkupClass) int {
+	if u.queryID != 0 {
+		u.edit(text, kb)
+		return u.msgID
+	}
+	return u.reply(text, kb)
+}
+
 func (u *botUser) reply(text string, kb tg.ReplyMarkupClass) int {
+	if u.api == nil {
+		return 0
+	}
 	plain, entities := parseHTML(text)
-	req := &tg.MessagesSendMessageRequest{Peer: u.peer, Message: plain, RandomID: randomID(), Silent: true}
+	req := &tg.MessagesSendMessageRequest{Peer: u.peer, Message: plain, RandomID: randomID(), Silent: true, NoWebpage: true}
 	if len(entities) > 0 {
 		req.Entities = entities
 	}
@@ -484,12 +503,17 @@ func (u *botUser) reply(text string, kb tg.ReplyMarkupClass) int {
 	return sentMessageID(res)
 }
 
+// helperRef trỏ tới Helper Bot đang chạy, để .loghere/.logconfig gửi bảng ✅/❌.
+var helperRef *helper
+
 // helper là trạng thái của Helper Bot.
 type helper struct {
 	engine *Engine
+	admin  int64
+
+	connMu sync.RWMutex
 	api    *tg.Client
 	self   *tg.User
-	admin  int64
 	peers  *peers.Manager
 
 	loginMu sync.Mutex
@@ -499,12 +523,38 @@ type helper struct {
 	dlg dialogState
 }
 
+func (h *helper) conn() (*tg.Client, *tg.User, *peers.Manager) {
+	if h == nil {
+		return nil, nil, nil
+	}
+	h.connMu.RLock()
+	defer h.connMu.RUnlock()
+	return h.api, h.self, h.peers
+}
+
 func newHelper(engine *Engine) *helper {
 	id, _ := strconv.ParseInt(strings.TrimSpace(cfg.Get("ADMIN_ID")), 10, 64)
 	return &helper{engine: engine, admin: id}
 }
 
 func (h *helper) isAdmin(id int64) bool { return h.admin != 0 && id == h.admin }
+
+// isLogOwner cho phép cả chủ Userbot lẫn ADMIN_ID bấm bảng log trong nhóm/kênh.
+func (h *helper) isLogOwner(id int64) bool {
+	if id <= 0 {
+		return false
+	}
+	if h.isAdmin(id) {
+		return true
+	}
+	if h.engine != nil {
+		h.engine.mu.Lock()
+		owner := h.engine.accountID
+		h.engine.mu.Unlock()
+		return owner != 0 && id == owner
+	}
+	return false
+}
 
 // runHelper chạy bot cho tới khi huỷ. bot.Run chỉ dùng một lần nên người gọi
 // phải dựng lại client khi lỗi, giống userbot.
@@ -527,12 +577,27 @@ func (h *helper) run(ctx context.Context) error {
 		return nil
 	})
 	dispatch.OnBotCallbackQuery(func(ctx context.Context, e tg.Entities, update *tg.UpdateBotCallbackQuery) error {
-		h.handleCallback(ctx, update)
+		h.handleCallback(ctx, e, update)
 		return nil
+	})
+	dispatch.OnBotInlineQuery(func(ctx context.Context, e tg.Entities, update *tg.UpdateBotInlineQuery) error {
+		h.handleInlineQuery(ctx, update)
+		return nil
+	})
+	dispatch.OnInlineBotCallbackQuery(func(ctx context.Context, e tg.Entities, update *tg.UpdateInlineBotCallbackQuery) error {
+		h.handleInlineCallback(ctx, update)
+		return nil
+	})
+	handler := telegram.UpdateHandlerFunc(func(ctx context.Context, u tg.UpdatesClass) error {
+		_, _, pm := h.conn()
+		if pm != nil {
+			return pm.UpdateHook(dispatch).Handle(ctx, u)
+		}
+		return dispatch.Handle(ctx, u)
 	})
 
 	client := telegram.NewClient(atoiOr(cfg.Get("API_ID"), 0), strings.TrimSpace(cfg.Get("API_HASH")),
-		telegram.Options{UpdateHandler: dispatch})
+		telegram.Options{UpdateHandler: handler})
 
 	return client.Run(ctx, func(ctx context.Context) error {
 		// Strip comments/blank lines so a hand-edited .env still parses.
@@ -547,12 +612,13 @@ func (h *helper) run(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("lấy tài khoản bot: %w", err)
 		}
-		h.api = client.API()
-		h.self = me
-		h.peers = peers.Options{}.Build(client.API())
-		if err := h.peers.Init(ctx); err != nil {
+		pm := peers.Options{}.Build(client.API())
+		if err := pm.Init(ctx); err != nil {
 			return fmt.Errorf("nạp peers: %w", err)
 		}
+		h.connMu.Lock()
+		h.api, h.self, h.peers = client.API(), me, pm
+		h.connMu.Unlock()
 		logf("[🤖] Helper Bot: @%s (ID: %d)", me.Username, me.ID)
 		h.registerCommandHints(ctx, strings.TrimSpace(cfg.Get("SESSION_STRING")) == "")
 		// Sau khi cập nhật tự động, tiến trình thoát và được dựng lại: đây là
@@ -564,34 +630,68 @@ func (h *helper) run(ctx context.Context) error {
 }
 
 func (h *helper) userFrom(ctx context.Context, msg *tg.Message) *botUser {
+	api, _, pm := h.conn()
+	if api == nil || pm == nil {
+		return nil
+	}
 	peerID := peerIDOf(msg.PeerID)
 	if !h.isAdmin(peerID) {
 		return nil
 	}
-	peer, err := h.peers.ResolveUserID(ctx, peerID)
+	peer, err := pm.ResolveUserID(ctx, peerID)
 	if err != nil {
 		return nil
 	}
 	return &botUser{
-		ctx: ctx, api: h.api, peer: peer.InputPeer(),
+		ctx: ctx, api: api, peer: peer.InputPeer(),
 		chatID: peerID, userID: peerID, msgID: msg.ID,
 		text: strings.TrimSpace(msg.Message),
 	}
 }
 
-func (h *helper) handleCallback(ctx context.Context, update *tg.UpdateBotCallbackQuery) {
-	userID := peerIDOf(update.Peer)
-	if !h.isAdmin(userID) {
+func (h *helper) handleCallback(ctx context.Context, e tg.Entities, update *tg.UpdateBotCallbackQuery) {
+	api, _, pm := h.conn()
+	if api == nil || pm == nil {
 		return
 	}
-	peer, err := h.peers.ResolveUserID(ctx, userID)
+	data := string(update.Data)
+	// Bảng log có thể nằm trong nhóm/kênh đã chọn bằng .loghere; mọi nút khác
+	// chỉ chấp nhận trong chat riêng của ADMIN_ID.
+	if strings.HasPrefix(data, "logcfg:") {
+		if !h.isLogOwner(update.UserID) {
+			_, _ = api.MessagesSetBotCallbackAnswer(ctx, &tg.MessagesSetBotCallbackAnswerRequest{
+				QueryID: update.QueryID, Message: t(h.lang(), "log_denied"), Alert: true,
+			})
+			return
+		}
+		inputPeer := inputPeerFromEntities(update.Peer, e)
+		if inputPeer == nil {
+			peer, err := pm.ResolvePeer(ctx, update.Peer)
+			if err != nil {
+				return
+			}
+			inputPeer = peer.InputPeer()
+		}
+		u := &botUser{
+			ctx: ctx, api: api, peer: inputPeer,
+			chatID: peerIDOf(update.Peer), userID: update.UserID, msgID: update.MsgID,
+			queryID: update.QueryID, data: data,
+		}
+		h.handleAction(u)
+		return
+	}
+	peerID := peerIDOf(update.Peer)
+	if !h.isAdmin(update.UserID) || !h.isAdmin(peerID) {
+		return
+	}
+	peer, err := pm.ResolveUserID(ctx, peerID)
 	if err != nil {
 		return
 	}
 	u := &botUser{
-		ctx: ctx, api: h.api, peer: peer.InputPeer(),
-		chatID: userID, userID: userID, msgID: update.MsgID,
-		queryID: update.QueryID, data: string(update.Data),
+		ctx: ctx, api: api, peer: peer.InputPeer(),
+		chatID: peerID, userID: update.UserID, msgID: update.MsgID,
+		queryID: update.QueryID, data: data,
 	}
 	h.handleAction(u)
 }
@@ -664,9 +764,9 @@ func (h *helper) handleAction(u *botUser) {
 			if err := writePendingUpdate(plan, snapshot); err != nil {
 				logf("[⚠️] Không ghi được thông báo cập nhật: %v", err)
 			}
-			// Thoát để supervisor dựng lại binary mới; run.sh build lại trước khi chạy.
+			// Thoát mã exitRestart để supervisor chạy binary mới ngay.
 			time.Sleep(1500 * time.Millisecond)
-			os.Exit(0)
+			os.Exit(exitRestart)
 		}()
 		return
 	}
@@ -693,7 +793,11 @@ func (h *helper) handleAction(u *botUser) {
 			return
 		}
 		text, kb := chatLog.Panel(nonce, target, lang)
-		u.edit(text, kb)
+		if err := editHTMLMarkup(u.ctx, u.api, u.peer, u.msgID, text, kb); err != nil {
+			chatLog.DropCard(nonce)
+			u.answer(t(lang, "log_panel_refresh"), true)
+			return
+		}
 		u.answer("", false)
 		return
 	}
@@ -892,14 +996,16 @@ func (h *helper) setLang(u *botUser, lang string) {
 func (h *helper) toggleEngine(u *botUser, lang string) {
 	h.engine.mu.Lock()
 	running := h.engine.running
-	h.engine.mu.Unlock()
-	// Bản Go giữ engine chạy trong suốt thời gian client sống; nút này chỉ
-	// bật/tắt tạm dừng để không phải dựng lại kết nối.
-	h.engine.mu.Lock()
-	h.engine.paused = running
+	if running {
+		h.engine.paused = !h.engine.paused
+	}
 	paused := h.engine.paused
 	h.engine.mu.Unlock()
 	if !running {
+		u.answer(chooseLang(lang, "⚠️ Chưa đăng nhập tài khoản Telegram!", "⚠️ Not logged in yet!"), true)
+		return
+	}
+	if !paused {
 		h.engine.Trigger()
 	}
 	u.edit(h.dashboard(lang), h.mainKeyboard(lang))
@@ -925,7 +1031,9 @@ func (h *helper) handleMessage(u *botUser) {
 	field, arg := splitCommand(u.text)
 	if field == "cancel" {
 		h.cancelLogin()
+		h.dlg.reset()
 		cancelled := cancelTransfer()
+		cancelled = cancelSpeedtest() || cancelled
 		key := "tasks_not_running"
 		if cancelled {
 			key = "tasks_cancelled"
@@ -953,6 +1061,8 @@ func (h *helper) handleMessage(u *botUser) {
 		u.reply(h.setupGuide(lang), h.setupKeyboard(lang))
 	case "settings":
 		u.reply(h.settingsText(lang), h.settingsKeyboard(lang))
+	case "login":
+		h.startLoginWizard(u, lang)
 	case "help":
 		u.reply(helpTextFor(lang, true), h.mainKeyboard(lang))
 	case "status":
@@ -961,8 +1071,29 @@ func (h *helper) handleMessage(u *botUser) {
 		h.engine.Trigger()
 		u.reply(map[bool]string{true: "🔄 <b>Profile update requested!</b>",
 			false: "🔄 <b>Đã gửi lệnh cập nhật profile!</b>"}[lang == "en"], h.mainKeyboard(lang))
+	case "updatecheck":
+		msgID := u.reply(t(lang, "self_update_checking"), nil)
+		go func() {
+			text, kb := updateCheckText(lang, false)
+			if msgID != 0 {
+				u.editID(msgID, text, kb)
+			} else {
+				u.reply(text, kb)
+			}
+		}()
+	case "pause":
+		h.engine.SetPaused(true)
+		u.reply(chooseLang(lang, "⏸️ <b>Đã tạm dừng tự động cập nhật profile!</b>",
+			"⏸️ <b>Paused automatic profile updates!</b>"), h.mainKeyboard(lang))
+	case "resume":
+		h.engine.SetPaused(false)
+		h.engine.Trigger()
+		u.reply(chooseLang(lang, "▶️ <b>Đã tiếp tục tự động cập nhật profile!</b>",
+			"▶️ <b>Resumed automatic profile updates!</b>"), h.mainKeyboard(lang))
 	case "preview":
 		u.reply(h.previewText(lang), h.mainKeyboard(lang))
+	case "previewbio":
+		u.reply(h.bioPreviewText(lang), h.mainKeyboard(lang))
 	case "weather":
 		u.reply(h.weatherCard(lang), h.mainKeyboard(lang))
 	case "lang", "language":
@@ -1009,11 +1140,16 @@ func (h *helper) handleMessage(u *botUser) {
 			u.reply(t(lang, "transfer_usage"), h.mainKeyboard(lang))
 			return
 		}
+		var statusID int
 		status := func(text string) {
-			u.edit(text, h.mainKeyboard(lang))
+			if statusID == 0 {
+				statusID = u.reply(text, nil)
+				return
+			}
+			u.editID(statusID, text, nil)
 		}
 		go func(url string) {
-			text := transferText(context.Background(), h.api, u.peer, 0, url, lang, status)
+			text := transferText(context.Background(), u.api, u.peer, 0, url, lang, status)
 			u.reply(text, h.mainKeyboard(lang))
 		}(arg)
 	case "name", "setname", "basename":
@@ -1145,17 +1281,18 @@ func splitCommand(text string) (string, string) {
 // sendToAdmin gửi tin cho admin ngoài ngữ cảnh một update (ví dụ thông báo
 // hoàn tất cập nhật ngay sau khi khởi động lại).
 func (h *helper) sendToAdmin(text string) {
-	if h.api == nil || h.admin == 0 {
+	api, _, pm := h.conn()
+	if api == nil || pm == nil || h.admin == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	peer, err := h.peers.ResolveUserID(ctx, h.admin)
+	peer, err := pm.ResolveUserID(ctx, h.admin)
 	if err != nil {
 		logf("[⚠️] Không tìm được admin %d: %v", h.admin, err)
 		return
 	}
-	if _, err := sendHTML(ctx, h.api, peer.InputPeer(), text, 0); err != nil {
+	if _, err := sendHTML(ctx, api, peer.InputPeer(), text, 0); err != nil {
 		logf("[⚠️] Không gửi được thông báo cho admin: %v", err)
 	}
 }

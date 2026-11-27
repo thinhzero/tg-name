@@ -34,9 +34,10 @@ func (h *helper) loginPrompt(lang string) string {
 
 // startLoginWizard bắt đầu từ bước nhập số điện thoại.
 func (h *helper) startLoginWizard(u *botUser, lang string) {
+	h.dlg.reset()
 	h.cancelLogin()
 	h.login.set(loginPhone)
-	u.edit(h.loginPrompt(lang), cancelKeyboard(lang))
+	u.show(h.loginPrompt(lang), cancelKeyboard(lang))
 	u.answer("", false)
 }
 

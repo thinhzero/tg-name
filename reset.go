@@ -164,10 +164,9 @@ func (h *helper) confirmReset(u *botUser, lang, token string) {
 	u.edit(chooseLang(lang,
 		"✅ .env chỉ còn BOT_TOKEN + ADMIN_ID. Bot đang khởi động lại vào màn hình cài đặt...",
 		"✅ Kept BOT_TOKEN + ADMIN_ID only. Restarting into setup..."), nil)
-	// Thoát để tiến trình cha (run.sh / systemd) dựng lại sạch sẽ; giữ mã 0 để
-	// run.sh không coi là văng lỗi.
+	// Thoát mã exitRestart để run.sh / systemd dựng lại tiến trình ngay.
 	go func() {
 		time.Sleep(1500 * time.Millisecond)
-		os.Exit(0)
+		os.Exit(exitRestart)
 	}()
 }

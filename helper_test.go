@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,5 +126,97 @@ func TestPreviewPartsKeepsBaseNameWhole(t *testing.T) {
 	}
 	if bio == "" {
 		t.Error("bio rỗng")
+	}
+}
+
+func TestPeerIDOfRoundTripsWithLogPeer(t *testing.T) {
+	// .loghere lưu peerIDOf(msg.PeerID), còn chatLog giải mã bằng logPeer: hai
+	// chiều phải khớp cho cả user, nhóm thường và supergroup/channel.
+	peers := []tg.PeerClass{
+		&tg.PeerUser{UserID: 42},
+		&tg.PeerChat{ChatID: 42},
+		&tg.PeerChannel{ChannelID: 1234567890},
+	}
+	for _, want := range peers {
+		id := peerIDOf(want)
+		got := logPeer(id)
+		if fmt.Sprintf("%#v", got) != fmt.Sprintf("%#v", want) {
+			t.Errorf("peer %#v -> id %d -> %#v", want, id, got)
+		}
+	}
+	// Nhóm có ChatID trùng ADMIN_ID phải mang dấu âm để isAdmin không nhận nhầm.
+	h := &helper{admin: 42}
+	if h.isAdmin(peerIDOf(&tg.PeerChat{ChatID: 42})) {
+		t.Fatal("nhóm có ChatID == ADMIN_ID không được qua cổng isAdmin")
+	}
+}
+
+func TestSentMessageIDExtractsAllUpdateShapes(t *testing.T) {
+	if got := sentMessageID(&tg.UpdateShortSentMessage{ID: 77}); got != 77 {
+		t.Errorf("UpdateShortSentMessage = %d, want 77", got)
+	}
+	ch := &tg.Updates{Updates: []tg.UpdateClass{
+		&tg.UpdateNewChannelMessage{Message: &tg.Message{ID: 88}},
+	}}
+	if got := sentMessageID(ch); got != 88 {
+		t.Errorf("UpdateNewChannelMessage = %d, want 88", got)
+	}
+	mid := &tg.Updates{Updates: []tg.UpdateClass{&tg.UpdateMessageID{ID: 99}}}
+	if got := sentMessageID(mid); got != 99 {
+		t.Errorf("UpdateMessageID = %d, want 99", got)
+	}
+}
+
+func TestHelperPauseResumeToggleAndCancel(t *testing.T) {
+	cfg = loadConfig(t.TempDir())
+	e := NewEngine()
+	e.running = true
+	h := &helper{engine: e, admin: 42}
+
+	h.handleMessage(&botUser{text: "/pause"})
+	if !e.paused {
+		t.Fatal("/pause phải đặt paused=true")
+	}
+	h.handleMessage(&botUser{text: "/resume"})
+	if e.paused {
+		t.Fatal("/resume phải đặt paused=false")
+	}
+	// toggleEngine phải đảo qua lại được, không kẹt ở paused=true.
+	h.toggleEngine(&botUser{queryID: 1}, "vi")
+	if !e.paused {
+		t.Fatal("toggleEngine lần 1 phải tạm dừng")
+	}
+	h.toggleEngine(&botUser{queryID: 1}, "vi")
+	if e.paused {
+		t.Fatal("toggleEngine lần 2 phải chạy lại")
+	}
+	// /cancel phải hủy cả dialog đang mở lẫn login wizard.
+	h.handleMessage(&botUser{text: "/setname"})
+	if h.dlg.current() != dlgName {
+		t.Fatal("/setname không tham số phải mở dlgName")
+	}
+	h.handleMessage(&botUser{text: "/cancel"})
+	if h.dlg.current() != dlgNone {
+		t.Fatal("/cancel phải xóa trạng thái dialog")
+	}
+	h.handleMessage(&botUser{text: "/login"})
+	if h.login.current() != loginPhone {
+		t.Fatal("/login phải mở bước nhập SĐT")
+	}
+	h.handleMessage(&botUser{text: "/cancel"})
+	if h.login.current() != loginIdle {
+		t.Fatal("/cancel phải hủy bước đăng nhập")
+	}
+}
+
+func TestIsLogOwnerAllowsAdminAndUserbotOnly(t *testing.T) {
+	e := NewEngine()
+	e.accountID = 100
+	h := &helper{engine: e, admin: 42}
+	if !h.isLogOwner(42) || !h.isLogOwner(100) {
+		t.Fatal("admin và chủ userbot phải bấm được bảng log")
+	}
+	if h.isLogOwner(999) || h.isLogOwner(-42) || h.isLogOwner(0) {
+		t.Fatal("người lạ không được bấm bảng log")
 	}
 }

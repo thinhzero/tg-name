@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -37,6 +39,25 @@ func TestSetupCommandsExistInHints(t *testing.T) {
 	for command := range setupCommands {
 		if !seen[command] {
 			t.Errorf("setupCommands có %q nhưng không có trong commandHints", command)
+		}
+	}
+}
+
+func TestEveryCommandHintIsHandledInHelper(t *testing.T) {
+	raw, err := os.ReadFile("helper.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	start := strings.Index(src, "func (h *helper) handleMessage")
+	end := strings.Index(src, "func (h *helper) messageLang")
+	if start < 0 || end <= start {
+		t.Fatal("không tách được thân handleMessage trong helper.go")
+	}
+	body := src[start:end]
+	for _, hint := range commandHints {
+		if !strings.Contains(body, `"`+hint.command+`"`) {
+			t.Errorf("commandHints quảng cáo /%s nhưng handleMessage chưa xử lý", hint.command)
 		}
 	}
 }

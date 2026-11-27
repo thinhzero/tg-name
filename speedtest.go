@@ -4,6 +4,7 @@ package main
 // (.sp, .speed, .speetest) như bản Python. Không share kết quả, không gửi JSON thô.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -15,10 +16,12 @@ import (
 )
 
 var (
-	speedMu    sync.Mutex
-	reIPv4Any  = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
-	reIPv6Any  = regexp.MustCompile(`[0-9a-fA-F:.]*:[0-9a-fA-F:.]+(?:%[A-Za-z0-9_-]+)?`)
-	reSpeed403 = regexp.MustCompile(`(?i)\b(?:http(?: error)?[ :]+403|403 forbidden)\b`)
+	speedMu       sync.Mutex
+	speedCancelMu sync.Mutex
+	speedCancel   context.CancelFunc
+	reIPv4Any     = regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}`)
+	reIPv6Any     = regexp.MustCompile(`[0-9a-fA-F:.]*:[0-9a-fA-F:.]+(?:%[A-Za-z0-9_-]+)?`)
+	reSpeed403    = regexp.MustCompile(`(?i)\b(?:http(?: error)?[ :]+403|403 forbidden)\b`)
 )
 
 // hiddenIPs thay IP bằng [hidden] để tin nhắn không lộ hạ tầng người dùng.
@@ -133,6 +136,19 @@ func speedTestAvailable() bool {
 	return speedTestCommand() != ""
 }
 
+// cancelSpeedtest dừng phép đo đang chạy (nếu có).
+func cancelSpeedtest() bool {
+	speedCancelMu.Lock()
+	cancel := speedCancel
+	speedCancel = nil
+	speedCancelMu.Unlock()
+	if cancel == nil {
+		return false
+	}
+	cancel()
+	return true
+}
+
 // speedtestText chạy đo mạng và trả tin nhắn kết quả đã dịch.
 func speedtestText(lang string) string {
 	if !speedTestAvailable() {
@@ -143,10 +159,24 @@ func speedtestText(lang string) string {
 	}
 	defer speedMu.Unlock()
 
+	ctx, cancel := context.WithCancel(context.Background())
+	speedCancelMu.Lock()
+	speedCancel = cancel
+	speedCancelMu.Unlock()
+	defer func() {
+		speedCancelMu.Lock()
+		speedCancel = nil
+		speedCancelMu.Unlock()
+		cancel()
+	}()
+
 	// --no-pre-allocate: tránh cấp phát dung lượng lớn trên VPS ít RAM.
-	result, err := runShellTimeout(speedTestCommand(), 120*time.Second)
+	result, err := runShellCtx(ctx, speedTestCommand(), 120*time.Second)
 	if err != nil {
 		return t(lang, "speed_failed")
+	}
+	if result.cancelled {
+		return t(lang, "speed_cancelled")
 	}
 	if result.timedOut {
 		return t(lang, "speed_timeout")

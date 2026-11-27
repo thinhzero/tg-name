@@ -36,24 +36,18 @@ type commandContext struct {
 	editFunc func(text string) error
 }
 
-func registerCommands(d *tg.UpdateDispatcher, engine *Engine, client *telegram.Client, manager *peers.Manager, self *tg.User) {
-	d.OnNewMessage(func(ctx context.Context, e tg.Entities, update *tg.UpdateNewMessage) error {
-		msg, ok := update.Message.(*tg.Message)
-		if !ok {
+func handleMessage(ctx context.Context, engine *Engine, client *telegram.Client, manager *peers.Manager, self *tg.User, e tg.Entities, msg *tg.Message) error {
+	inputPeer := inputPeerFromEntities(msg.PeerID, e)
+	if inputPeer == nil {
+		peer, err := manager.ResolvePeer(ctx, msg.PeerID)
+		if err != nil {
 			return nil
 		}
-		return handleMessage(ctx, engine, client, manager, self, msg)
-	})
-}
-
-func handleMessage(ctx context.Context, engine *Engine, client *telegram.Client, manager *peers.Manager, self *tg.User, msg *tg.Message) error {
-	peer, err := manager.FromInputPeer(ctx, inputPeerFor(msg))
-	if err != nil {
-		return nil
+		inputPeer = peer.InputPeer()
 	}
 	cc := &commandContext{
 		engine: engine, client: client, manager: manager, self: self,
-		lang: cfg.Lang(), chatID: peerIDOf(msg.PeerID), msgID: msg.ID, peer: peer.InputPeer(),
+		lang: cfg.Lang(), chatID: peerIDOf(msg.PeerID), msgID: msg.ID, peer: inputPeer,
 	}
 
 	if msg.Out {
@@ -73,30 +67,36 @@ func handleMessage(ctx context.Context, engine *Engine, client *telegram.Client,
 	return cc.handleAfk(ctx, msg)
 }
 
-// peerIDOf lấy ID số của peer, không phân biệt user/chat/channel.
+// peerIDOf đổi Peer sang ID có dấu theo chuẩn Bot API / Telethon:
+// user > 0, nhóm thường -id, supergroup/channel -100<id> (khớp logPeer).
 func peerIDOf(p tg.PeerClass) int64 {
 	switch peer := p.(type) {
 	case *tg.PeerUser:
 		return peer.UserID
 	case *tg.PeerChat:
-		return peer.ChatID
+		return -peer.ChatID
 	case *tg.PeerChannel:
-		return peer.ChannelID
+		return -1000000000000 - peer.ChannelID
 	}
 	return 0
 }
 
-// inputPeerFor lấy peer thô từ update; access hash đã có trong entities cache.
-func inputPeerFor(msg *tg.Message) tg.InputPeerClass {
-	switch p := msg.PeerID.(type) {
+// inputPeerFromEntities dựng InputPeer trực tiếp từ entities đi kèm update,
+// để người lạ/nhóm mới chưa có trong cache vẫn trả lời AFK hoặc chạy lệnh được.
+func inputPeerFromEntities(peer tg.PeerClass, e tg.Entities) tg.InputPeerClass {
+	switch p := peer.(type) {
 	case *tg.PeerUser:
-		return &tg.InputPeerUser{UserID: p.UserID}
+		if u, ok := e.Users[p.UserID]; ok {
+			return u.AsInputPeer()
+		}
 	case *tg.PeerChat:
 		return &tg.InputPeerChat{ChatID: p.ChatID}
 	case *tg.PeerChannel:
-		return &tg.InputPeerChannel{ChannelID: p.ChannelID}
+		if ch, ok := e.Channels[p.ChannelID]; ok {
+			return ch.AsInputPeer()
+		}
 	}
-	return &tg.InputPeerEmpty{}
+	return nil
 }
 
 func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error {
@@ -118,9 +118,11 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 		engine.Trigger()
 		return cc.edit("🔄 <i>Đã gửi yêu cầu cập nhật profile ngay lập tức...</i>")
 	case "cancel":
-		// Hủy việc đang chờ: tải file, hoặc để trống nếu không có gì chạy.
+		// Hủy việc đang chờ: tải file / speedtest, hoặc báo không có gì chạy.
+		cancelled := cancelTransfer()
+		cancelled = cancelSpeedtest() || cancelled
 		key := "tasks_not_running"
-		if cancelTransfer() {
+		if cancelled {
 			key = "tasks_cancelled"
 		}
 		return cc.edit(t(lang, key))
@@ -154,7 +156,7 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 				logf("[⚠️] Không ghi được thông báo cập nhật: %v", err)
 			}
 			time.Sleep(1500 * time.Millisecond)
-			os.Exit(0)
+			os.Exit(exitRestart)
 		}()
 		return cc.edit(t(lang, "self_update_downloading"))
 	case "pause":
@@ -291,12 +293,21 @@ func (cc *commandContext) runCommand(ctx context.Context, cmd, arg string) error
 		return cc.edit(t(lang, "speed_running"))
 	case "loghere", "unloghere", "logconfig", "logtypes":
 		text := chatLog.Command(cmd, arg, lang, cc.chatID)
-		if cmd == "unloghere" {
+		if text == t(lang, "log_not_here") || text == t(lang, "log_usage") || text == t(lang, "log_save_failed") {
 			return cc.edit(text)
 		}
-		// Bảng có nút bấm: sửa tin lệnh thành bảng, không gửi thêm tin.
-		panel, kb := chatLog.Panel(randomNonce(), cc.chatID, lang)
-		return editHTMLMarkup(ctx, cc.client.API(), cc.peer, cc.msgID, panel, kb)
+		target := cc.chatID
+		if cmd != "loghere" && cmd != "unloghere" {
+			if saved := logTarget(); saved != 0 {
+				target = saved
+			}
+		}
+		// Userbot không được tự gắn nút inline (USER_BOT_REQUIRED); bảng ✅/❌
+		// gửi qua Helper Bot (inline hoặc tin riêng), còn tin lệnh giữ kết quả.
+		if !showLogControls(ctx, cc.client.API(), cc.peer, target, lang) {
+			text += "\n" + t(lang, "log_no_controls")
+		}
+		return cc.edit(text)
 	case "updaterandom", "lsrandom", "rmrandom":
 		pages := randomCommand(cc.engine.names, cmd, arg, lang)
 		if len(pages) == 1 {
@@ -377,14 +388,21 @@ func (cc *commandContext) handleAfk(ctx context.Context, msg *tg.Message) error 
 	if !engine.presence.Active() {
 		return nil
 	}
-	if msg.FromID == nil {
+	from := msg.FromID
+	if from == nil {
+		// Tin nhắn đầy đủ trong chat riêng 1-1 không gắn FromID; PeerID chính là người gửi.
+		if u, ok := msg.PeerID.(*tg.PeerUser); ok {
+			from = u
+		}
+	}
+	if from == nil {
 		return nil
 	}
-	senderID := peerIDOf(msg.FromID)
+	senderID := peerIDOf(from)
 	engine.mu.Lock()
 	ownerID := engine.accountID
 	engine.mu.Unlock()
-	if senderID == ownerID || senderID == 777000 {
+	if senderID <= 0 || senderID == ownerID || senderID == 777000 {
 		return nil
 	}
 	if _, viaBot := msg.GetViaBotID(); viaBot {
@@ -413,41 +431,59 @@ func (cc *commandContext) handleAfk(ctx context.Context, msg *tg.Message) error 
 		"status":   "AFK",
 	}, messageLink(msg.PeerID, msg.ID))
 	msgID, err := sendHTML(ctx, cc.client.API(), cc.peer, text, msg.ID)
-	if err != nil {
+	if err != nil || msgID == 0 {
 		return nil
 	}
 
-	// Tự xóa sau N giây, không giữ goroutine nếu bot dừng.
-	if msgID == 0 {
-		return nil
-	}
-	go func() {
-		time.Sleep(time.Duration(engine.presence.DeleteAfter()) * time.Second)
-		_, _ = cc.client.API().MessagesDeleteMessages(context.Background(), &tg.MessagesDeleteMessagesRequest{
-			Revoke: true, ID: []int{msgID},
-		})
-	}()
+	// Tự xóa sau N giây; supergroup dùng ChannelsDeleteMessages thay vì MessagesDeleteMessages.
+	go func(peer tg.InputPeerClass, api *tg.Client, id int, delay int) {
+		time.Sleep(time.Duration(delay) * time.Second)
+		deletePeerMessage(context.Background(), api, peer, id)
+	}(cc.peer, cc.client.API(), msgID, engine.presence.DeleteAfter())
 	return nil
 }
 
+func deletePeerMessage(ctx context.Context, api *tg.Client, peer tg.InputPeerClass, msgID int) {
+	if api == nil || msgID == 0 {
+		return
+	}
+	if ch, ok := peer.(*tg.InputPeerChannel); ok {
+		_, _ = api.ChannelsDeleteMessages(ctx, &tg.ChannelsDeleteMessagesRequest{
+			Channel: &tg.InputChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash},
+			ID:      []int{msgID},
+		})
+		return
+	}
+	_, _ = api.MessagesDeleteMessages(ctx, &tg.MessagesDeleteMessagesRequest{
+		Revoke: true, ID: []int{msgID},
+	})
+}
+
 func sentMessageID(updates tg.UpdatesClass) int {
+	extract := func(list []tg.UpdateClass) int {
+		for _, item := range list {
+			switch m := item.(type) {
+			case *tg.UpdateMessageID:
+				return m.ID
+			case *tg.UpdateNewMessage:
+				if msg, ok := m.Message.(*tg.Message); ok {
+					return msg.ID
+				}
+			case *tg.UpdateNewChannelMessage:
+				if msg, ok := m.Message.(*tg.Message); ok {
+					return msg.ID
+				}
+			}
+		}
+		return 0
+	}
 	switch u := updates.(type) {
+	case *tg.UpdateShortSentMessage:
+		return u.ID
 	case *tg.Updates:
-		for _, item := range u.Updates {
-			if m, ok := item.(*tg.UpdateNewMessage); ok {
-				if msg, ok := m.Message.(*tg.Message); ok {
-					return msg.ID
-				}
-			}
-		}
+		return extract(u.Updates)
 	case *tg.UpdatesCombined:
-		for _, item := range u.Updates {
-			if m, ok := item.(*tg.UpdateNewMessage); ok {
-				if msg, ok := m.Message.(*tg.Message); ok {
-					return msg.ID
-				}
-			}
-		}
+		return extract(u.Updates)
 	}
 	return 0
 }

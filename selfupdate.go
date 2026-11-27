@@ -339,7 +339,29 @@ func updateApply(plan *UpdatePlan, progress func(string)) (snapshot string, err 
 	if _, err := gitOut(dir, 180*time.Second, "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", plan.Latest); err != nil {
 		return snapshot, updateErr("self_update_command_failed", "details", esc(clipUnits(err.Error(), 1800)))
 	}
+	// Thay luôn tgname trên đĩa (nếu đang chạy dạng binary dựng sẵn với systemd/pm2).
+	rebuildInstalledBinary(dir)
 	return snapshot, nil
+}
+
+func rebuildInstalledBinary(dir string) {
+	target := filepath.Join(dir, "tgname")
+	if !fileExists(target) {
+		return
+	}
+	goBin := goToolchain(dir)
+	if goBin == "" {
+		return
+	}
+	staging := filepath.Join(dir, ".tgname.new")
+	defer os.Remove(staging)
+	cmd := exec.Command(goBin, "build", "-trimpath", "-ldflags=-s -w", "-o", staging, ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
+	if err := cmd.Run(); err != nil {
+		return
+	}
+	_ = os.Rename(staging, target)
 }
 
 // verifyBuild build thử commit mới ra file tạm trước khi đụng working tree:

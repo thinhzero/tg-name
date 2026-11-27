@@ -58,7 +58,8 @@ var setupCommands = map[string]bool{
 // registerCommandHints đặt menu lệnh cho chat riêng của admin. Lỗi không chặn
 // bot: menu chỉ là gợi ý, thiếu nó vẫn dùng lệnh bằng tay được.
 func (h *helper) registerCommandHints(ctx context.Context, bootstrap bool) {
-	if h.api == nil || h.admin == 0 {
+	api, _, pm := h.conn()
+	if api == nil || pm == nil || h.admin == 0 {
 		return
 	}
 	lang := h.lang()
@@ -73,13 +74,13 @@ func (h *helper) registerCommandHints(ctx context.Context, bootstrap bool) {
 		}
 		commands = append(commands, tg.BotCommand{Command: hint.command, Description: description})
 	}
-	peer, err := h.peers.ResolveUserID(ctx, h.admin)
+	peer, err := pm.ResolveUserID(ctx, h.admin)
 	if err != nil {
 		return
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if _, err := h.api.BotsSetBotCommands(callCtx, &tg.BotsSetBotCommandsRequest{
+	if _, err := api.BotsSetBotCommands(callCtx, &tg.BotsSetBotCommandsRequest{
 		Scope:    &tg.BotCommandScopePeer{Peer: peer.InputPeer()},
 		LangCode: "",
 		Commands: commands,

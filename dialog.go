@@ -398,10 +398,11 @@ func (h *helper) finishDialog(u *botUser, lang, key, value string) {
 		"✅ <b>"+esc(label)+"</b> updated: <code>"+esc(shown)+"</code>"), h.settingsKeyboard(lang))
 }
 
-// startDialog mở hội thoại cho một nút Cài đặt.
+// startDialog mở hội thoại cho một nút Cài đặt hoặc lệnh không tham số.
 func (h *helper) startDialog(u *botUser, step dialogStep, lang string) {
+	h.cancelLogin()
 	h.dlg.set(step)
-	u.edit(h.dialogPrompt(step, lang), cancelActionKeyboard(lang))
+	u.show(h.dialogPrompt(step, lang), cancelActionKeyboard(lang))
 	u.answer("", false)
 }
 

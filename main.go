@@ -28,6 +28,8 @@ var errSessionInvalid = errors.New("phiên đăng nhập không hợp lệ hoặ
 const (
 	// exitFatal: lỗi không tự khỏi (sai session/cấu hình), thử lại chỉ vô ích.
 	exitFatal = 2
+	// exitRestart: chủ động khởi động lại sau /reset hoặc tự cập nhật code.
+	exitRestart = 75
 )
 
 // Biến để test chạy nhanh; giá trị thật là 1s → 30s.
@@ -75,8 +77,9 @@ func main() {
 	// Helper Bot chạy song song, dựng lại độc lập: bot lỗi không được kéo
 	// userbot chết theo và ngược lại.
 	if hasBot {
+		h := newHelper(engine)
+		helperRef = h
 		go func() {
-			h := newHelper(engine)
 			if err := runForever(ctx, h.run); err != nil {
 				logf("[❌] Helper Bot dừng: %v", err)
 			}
@@ -202,27 +205,34 @@ func serve(parent context.Context, engine *Engine) error {
 	}
 
 	var (
-		once     sync.Once
+		stateMu  sync.RWMutex
 		manager  *peers.Manager
 		self     *tg.User
-		initErr  error
 		dispatch = tg.NewUpdateDispatcher()
 		client   *telegram.Client
 	)
-	// Manager/self chỉ có sau khi kết nối, nên handler nạp lười một lần.
-	dispatch.OnNewMessage(func(ctx context.Context, e tg.Entities, update *tg.UpdateNewMessage) error {
-		once.Do(func() {
-			manager = peers.Options{}.Build(client.API())
-			initErr = manager.Init(ctx)
-		})
-		if initErr != nil {
-			return nil
-		}
-		msg, ok := update.Message.(*tg.Message)
+	// OnAnyNewMessage nhận cả chat thường lẫn supergroup/channel (UpdateNewChannelMessage).
+	dispatch.OnAnyNewMessage(func(ctx context.Context, e tg.Entities, update tg.MessageClass) error {
+		msg, ok := update.(*tg.Message)
 		if !ok {
 			return nil
 		}
-		return handleMessage(ctx, engine, client, manager, self, msg)
+		stateMu.RLock()
+		m, me := manager, self
+		stateMu.RUnlock()
+		if m == nil {
+			return nil
+		}
+		return handleMessage(ctx, engine, client, m, me, e, msg)
+	})
+	handler := telegram.UpdateHandlerFunc(func(ctx context.Context, u tg.UpdatesClass) error {
+		stateMu.RLock()
+		m := manager
+		stateMu.RUnlock()
+		if m != nil {
+			return m.UpdateHook(dispatch).Handle(ctx, u)
+		}
+		return dispatch.Handle(ctx, u)
 	})
 
 	client = telegram.NewClient(atoiOr(cfg.Get("API_ID"), 0), strings.TrimSpace(cfg.Get("API_HASH")),
@@ -237,7 +247,7 @@ func serve(parent context.Context, engine *Engine) error {
 					}
 				},
 			},
-			UpdateHandler: dispatch,
+			UpdateHandler: handler,
 		})
 
 	err := client.Run(ctx, func(ctx context.Context) error {
@@ -250,9 +260,15 @@ func serve(parent context.Context, engine *Engine) error {
 			}
 			return fmt.Errorf("lấy tài khoản: %w", err)
 		}
-		self = me
+		m := peers.Options{}.Build(client.API())
+		if err := m.Init(ctx); err != nil {
+			return fmt.Errorf("nạp peers: %w", err)
+		}
+		stateMu.Lock()
+		manager, self = m, me
+		stateMu.Unlock()
 		// Log cần client đang chạy; engine, AFK và handler lệnh dùng chung hàng đợi.
-		chatLog.Bind(client.API(), manager)
+		chatLog.Bind(client.API(), m)
 
 		engine.mu.Lock()
 		engine.accountName = strings.TrimSpace(me.FirstName + " " + me.LastName)

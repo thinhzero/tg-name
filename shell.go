@@ -51,6 +51,7 @@ type shellResult struct {
 	output     string
 	returncode int
 	timedOut   bool
+	cancelled  bool
 	truncated  bool
 }
 
@@ -123,6 +124,10 @@ func runShell(command string) (shellResult, error) {
 
 // runShellTimeout cho phép lệnh dài hơn (speedtest cần tới 120 giây).
 func runShellTimeout(command string, timeout time.Duration) (shellResult, error) {
+	return runShellCtx(context.Background(), command, timeout)
+}
+
+func runShellCtx(parent context.Context, command string, timeout time.Duration) (shellResult, error) {
 	if !isLinuxOrAndroid() {
 		return shellResult{}, shellError{"shell_linux_only"}
 	}
@@ -144,7 +149,7 @@ func runShellTimeout(command string, timeout time.Duration) (shellResult, error)
 	}
 
 	secrets := shellSecrets()
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	cmd := exec.Command(shellPath, "-c", command)
@@ -163,10 +168,11 @@ func runShellTimeout(command string, timeout time.Duration) (shellResult, error)
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 
-	timedOut := false
+	timedOut, cancelled := false, false
 	select {
 	case <-ctx.Done():
-		timedOut = true
+		cancelled = parent.Err() != nil
+		timedOut = !cancelled
 		killGroup(cmd)
 		<-done
 	case <-done:
@@ -187,6 +193,7 @@ func runShellTimeout(command string, timeout time.Duration) (shellResult, error)
 		output:     redact(strings.TrimSpace(stripControl(text)), secrets),
 		returncode: code,
 		timedOut:   timedOut,
+		cancelled:  cancelled,
 		truncated:  truncated,
 	}, nil
 }
