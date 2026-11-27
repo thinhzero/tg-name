@@ -70,10 +70,38 @@ install_go() {
 	printf '[✅] Go cài cục bộ tại %s (không đụng hệ thống).\n' "$GO_LOCAL"
 }
 
-if ! GO=$(pick_go); then
-	install_go
-	GO="$GO_LOCAL/bin/go"
-fi
+current_head() {
+	git rev-parse HEAD 2>/dev/null || true
+}
+
+needs_build() {
+	[ -x "$BIN" ] || return 0
+	head=$(current_head)
+	# Không có git thì dùng luôn binary đang có.
+	[ -n "$head" ] || return 1
+	stamp=$(cat "$DIR/.tgname.commit" 2>/dev/null || true)
+	[ "$stamp" != "$head" ]
+}
+
+ensure_go() {
+	if [ -z "${GO:-}" ]; then
+		if ! GO=$(pick_go); then
+			install_go
+			GO="$GO_LOCAL/bin/go"
+		fi
+	fi
+}
+
+build_bin() {
+	ensure_go
+	printf '[🔨] Build bằng %s (%s)...\n' "$GO" "$("$GO" version)"
+	# -p 1 -gcflags=all=-c=1 + GOGC=50 giữ đỉnh RAM thấp cho VPS 1-2 GB RAM.
+	CGO_ENABLED=0 GOGC=50 "$GO" build -p 1 -gcflags=all=-c=1 -trimpath -ldflags='-s -w' -o "$BIN" .
+	head=$(current_head)
+	if [ -n "$head" ]; then
+		printf '%s\n' "$head" > "$DIR/.tgname.commit"
+	fi
+}
 
 if [ ! -f .env ]; then
 	printf '[❌] Thiếu .env. Chạy: cp -n .env.example .env rồi điền BOT_TOKEN + ADMIN_ID\n' >&2
@@ -81,13 +109,10 @@ if [ ! -f .env ]; then
 	exit 1
 fi
 
-build_bin() {
-	printf '[🔨] Build bằng %s (%s)...\n' "$GO" "$("$GO" version)"
-	"$GO" build -trimpath -ldflags='-s -w' -o "$BIN" .
-}
-
-printf '[ℹ️] Lần build đầu mất vài phút (tải + biên dịch gotd/td).\n'
-build_bin
+if needs_build; then
+	printf '[ℹ️] Lần build đầu mất vài phút (tải + biên dịch gotd/td).\n'
+	build_bin
+fi
 
 printf '[🚀] Chạy %s\n' "$BIN"
 trap 'exit 0' INT TERM
@@ -99,10 +124,12 @@ while :; do
 	if [ "$code" -eq 0 ] || [ "$code" -eq 2 ]; then
 		exit "$code"
 	fi
-	# 75 = chủ động restart sau /reset hoặc tự cập nhật code: build lại rồi lên ngay.
+	# 75 = chủ động restart sau /reset hoặc tự cập nhật code: chỉ build lại nếu HEAD đổi.
 	if [ "$code" -eq 75 ]; then
 		printf '[🔄] Khởi động lại theo yêu cầu...\n'
-		build_bin || exit 1
+		if needs_build; then
+			build_bin || exit 1
+		fi
 		continue
 	fi
 	printf '[🔄] Bot thoát với mã %s, chạy lại sau 5s (Ctrl+C để dừng)...\n' "$code"

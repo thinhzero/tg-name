@@ -355,13 +355,17 @@ func rebuildInstalledBinary(dir string) {
 	}
 	staging := filepath.Join(dir, ".tgname.new")
 	defer os.Remove(staging)
-	cmd := exec.Command(goBin, "build", "-trimpath", "-ldflags=-s -w", "-o", staging, ".")
+	cmd := exec.Command(goBin, "build", "-p", "1", "-gcflags=all=-c=1", "-trimpath", "-ldflags=-s -w", "-o", staging, ".")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOGC=50", "GOFLAGS=-mod=mod", "GOPROXY=off")
 	if err := cmd.Run(); err != nil {
 		return
 	}
-	_ = os.Rename(staging, target)
+	if err := os.Rename(staging, target); err == nil {
+		if head, err := gitOut(dir, 10*time.Second, "rev-parse", "HEAD"); err == nil && head != "" {
+			_ = os.WriteFile(filepath.Join(dir, ".tgname.commit"), []byte(head+"\n"), 0o644)
+		}
+	}
 }
 
 // verifyBuild build thử commit mới ra file tạm trước khi đụng working tree:
@@ -391,9 +395,9 @@ func verifyBuild(dir, commit string) error {
 		// nếu hỏng thì snapshot còn để rollback.
 		return nil
 	}
-	cmd := exec.Command(goBin, "build", "-o", filepath.Join(tmp, "verify"), ".")
+	cmd := exec.Command(goBin, "build", "-p", "1", "-gcflags=all=-c=1", "-o", filepath.Join(tmp, "verify"), ".")
 	cmd.Dir = worktree
-	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOGC=50", "GOFLAGS=-mod=mod", "GOPROXY=off")
 	// GOPROXY=off: chỉ dùng module đã có trong cache, không tải mạng lúc cập nhật.
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return updateErr("self_update_invalid_source", "details", esc(clipUnits(string(out), 1200)))
